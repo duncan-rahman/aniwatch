@@ -1,0 +1,2 @@
+# aniwatch
+Anime Watcher / Tracker
