@@ -1123,10 +1123,64 @@ def prequel_episodes(anilist_id: int) -> int | None:
     return total
 
 
+def follow_sequel(show: dict) -> bool:
+    """The other direction: the show is linked to a part that has finished, but releases
+    kept counting into the next part (Ace of Diamond act II S2: 13 eps, release ep 20 =
+    Part 2 ep 7). Move the link forward along AniList SEQUEL entries and raise the offset."""
+    total = int(show.get("total_episodes") or 0)
+    off = float(show.get("watch_offset") or 0)
+    last = float(show.get("last_episode") or 0)
+    if not show.get("anilist_id") or not total or last - off <= total:
+        return False
+    if time.time() - (show.get("sequel_checked_at") or 0) < 6 * 3600:
+        return False
+    with STORE.lock:
+        show["sequel_checked_at"] = time.time()
+        STORE.save()
+    q = ("query($i:Int){Media(id:$i){format episodes relations{edges{relationType "
+         "node{id format episodes type}}}}}")
+    cur, eps, skipped, fmt, seen = int(show["anilist_id"]), total, 0, None, {int(show["anilist_id"])}
+    try:
+        for _ in range(6):
+            m = anilist_query(q, {"i": cur}).get("Media") or {}
+            fmt = fmt or m.get("format")
+            ok_formats = {"TV", "TV_SHORT"} | ({"ONA"} if fmt == "ONA" else set())
+            nxt = [e["node"] for e in ((m.get("relations") or {}).get("edges") or [])
+                   if e.get("relationType") == "SEQUEL" and (e.get("node") or {}).get("type") == "ANIME"
+                   and e["node"].get("format") in ok_formats and e["node"]["id"] not in seen]
+            if not nxt:
+                break
+            skipped += eps
+            cur, eps = nxt[0]["id"], nxt[0].get("episodes")
+            seen.add(cur)
+            if not eps or last - off - skipped <= eps:
+                break
+        if not skipped:
+            return False
+        meta = anilist_meta(anilist_id=cur)
+    except Exception as e:
+        log.warning("Sequel lookup for %s: %s", show.get("title"), e)
+        return False
+    if not meta:
+        return False
+    old = show.get("title_english") or show.get("title")
+    with STORE.lock:
+        show.update(meta)
+        show["watch_offset"] = fmt_ep(off + skipped)
+        STORE.save()
+    activity(f"{old}: episode {fmt_ep(last)} is past its {total} episodes — moved to "
+             f"{show.get('title')} (release numbering continues, offset {fmt_ep(off + skipped)})",
+             show_id=show.get("id"))
+    threading.Thread(target=lambda: (ensure_poster(show), ensure_banner(show)), daemon=True).start()
+    return True
+
+
 def auto_watch_offset(show: dict) -> float | None:
     """Release groups like SubsPlease often number a show continuously across seasons
     (Apothecary Diaries ep 57 = season 3 ep 9). If what you've downloaded is past the
     earlier seasons' episodes, set the watch offset so links and the episode list line up."""
+    if follow_sequel(show):
+        return None
     if float(show.get("watch_offset") or 0) or not show.get("anilist_id"):
         return None
     try:
@@ -1299,6 +1353,8 @@ class Watcher(threading.Thread):
             ensure_anilist(show)
             added += self.check_show(show)
             time.sleep(1)
+        for show in shows:  # no network unless an episode is past the linked part's total
+            follow_sequel(show)
         activity(f"Check complete — {added} new episode(s)" if added else "Check complete — nothing new")
 
     def check_show(self, show: dict, forced: bool = False) -> int:
