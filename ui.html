@@ -56,7 +56,10 @@ a{color:inherit}
 .hero .meta{display:flex;gap:14px;align-items:center;color:var(--fg2);margin-bottom:10px;flex-wrap:wrap}
 .hero p{color:var(--fg2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 16px}
 .hero .actions{display:flex;gap:10px;flex-wrap:wrap}
-.hero .bgimg,.hero .poster,.hero .info{transition:opacity .35s ease}
+.hero .bgimg,.hero .poster,.hero .info{transition:opacity .35s ease,transform .3s ease}
+.hero{touch-action:pan-y;cursor:grab}
+.hero.dragging{cursor:grabbing;user-select:none}
+.hero .info{cursor:auto}.hero .info h1,.hero .info p,.hero .kicker,.hero .meta{cursor:grab}
 .hero.fading .bgimg,.hero.fading .poster,.hero.fading .info{opacity:0}
 .hero .hdots{position:absolute;right:7%;bottom:16px;display:flex;gap:8px;z-index:2}
 .hero .hdots button{width:9px;height:9px;padding:0;border-radius:50%;border:1px solid var(--border2);background:#fbf7f1cc;cursor:pointer;transition:width .25s,background .25s}
@@ -648,10 +651,40 @@ function renderHero(){
     h.dataset.wired = 1;
     h.addEventListener("mouseenter", () => heroHover = true);
     h.addEventListener("mouseleave", () => heroHover = false);
+    heroDrag(h);
   }
+  heroRestart();
+  heroPaint();
+}
+function heroRestart(){
   clearInterval(heroTimer);
   heroTimer = heroIds.length > 1 ? setInterval(() => { if(!heroHover && !document.hidden) heroGo(1) }, HERO_MS) : null;
-  heroPaint();
+}
+// drag / swipe left-right to move between titles (buttons and dots still click normally)
+function heroDrag(h){
+  let x0 = null, dx = 0, id = null;
+  const parts = () => h.querySelectorAll(".bgimg,.poster,.info");
+  const move = v => parts().forEach(el => { el.style.transition = "none"; el.style.transform = v ? `translateX(${v}px)` : "" });
+  h.addEventListener("pointerdown", e => {
+    if(e.button !== 0 || heroIds.length < 2 || e.target.closest("button,a")) return;
+    x0 = e.clientX; dx = 0; id = e.pointerId;
+  });
+  h.addEventListener("pointermove", e => {
+    if(x0 === null || e.pointerId !== id) return;
+    dx = e.clientX - x0;
+    if(Math.abs(dx) > 6 && !h.hasPointerCapture(id)){ h.setPointerCapture(id); h.classList.add("dragging") }
+    if(h.classList.contains("dragging")) move(dx * 0.5);
+  });
+  const end = e => {
+    if(x0 === null || e.pointerId !== id) return;
+    const was = h.classList.contains("dragging");
+    x0 = null; h.classList.remove("dragging");
+    parts().forEach(el => { el.style.transition = ""; el.style.transform = "" });
+    if(was && Math.abs(dx) > 60){ heroGo(dx < 0 ? 1 : -1); heroRestart() }
+  };
+  h.addEventListener("pointerup", end);
+  h.addEventListener("pointercancel", end);
+  h.addEventListener("dragstart", e => e.preventDefault());
 }
 function heroGo(step, id){
   const i = heroIds.indexOf(heroCur);
@@ -679,7 +712,7 @@ function heroPaint(){
       <div class="actions">${f.can_watch ? `<button class="btn red big" id="heroWatch">${PLAY} Watch ep ${epOf(f, f.last_episode||1)}</button>` : ""}<button class="btn big" id="heroInfo">ⓘ More info</button></div></div>`;
   if($("#heroWatch")) $("#heroWatch").onclick = () => watch(f.id, f.last_episode||1);
   $("#heroInfo").onclick = () => openShow(f.id);
-  h.querySelectorAll("[data-hero]").forEach(b => b.onclick = () => { if(b.dataset.hero !== heroCur) heroGo(0, b.dataset.hero) });
+  h.querySelectorAll("[data-hero]").forEach(b => b.onclick = () => { if(b.dataset.hero !== heroCur){ heroGo(0, b.dataset.hero); heroRestart() } });
 }
 function renderStatus(){
   const st = S.status, el = $("#status");
