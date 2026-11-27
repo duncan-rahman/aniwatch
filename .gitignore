@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# PyInstaller output
+build/
+dist/
+dist_new/
+*.spec
+*.exe
+icon.ico
+
+# Personal data / logs (the app keeps its data in %APPDATA%\AnimeWatcher)
+config.json
+*.log
+instance.json
