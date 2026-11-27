@@ -1,0 +1,65 @@
+name: Build & release
+
+# Push a tag like v1.1 to build AnimeWatcher.exe and publish it as a GitHub release.
+# "Run workflow" on the Actions tab builds the exe as a downloadable artifact only (no release).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Build exe
+        shell: pwsh
+        run: ./build.ps1 -NoVenv
+
+      - name: Smoke test (starts and serves the UI)
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $p = Start-Process python -ArgumentList "app.py","--server-only","--dry-run" -PassThru -NoNewWindow
+          $inst = "$env:APPDATA\AnimeWatcher\instance.json"
+          for ($i = 0; $i -lt 30 -and -not (Test-Path $inst); $i++) { Start-Sleep 1 }
+          $i = Get-Content $inst | ConvertFrom-Json
+          $r = Invoke-WebRequest "http://127.0.0.1:$($i.port)/" -UseBasicParsing
+          Stop-Process -Id $p.Id -Force
+          if ($r.StatusCode -ne 200 -or $r.Content -notmatch "Anime Watcher") { throw "UI did not load" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnimeWatcher-${{ github.ref_name }}
+          path: AnimeWatcher.exe
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $notes = @"
+          Download **AnimeWatcher.exe** and run it. No install needed. It needs Windows 10 or 11 with the WebView2 runtime, which is built into Windows 11.
+
+          Your list and settings are stored in ``%APPDATA%\AnimeWatcher``.
+
+          Windows SmartScreen may warn on first run because the exe isn't code-signed. Choose *More info → Run anyway*.
+          "@
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag AnimeWatcher.exe --clobber
+          } else {
+            gh release create $tag AnimeWatcher.exe --title $tag --notes $notes --generate-notes
+          }
