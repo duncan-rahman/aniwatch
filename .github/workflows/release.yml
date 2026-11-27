@@ -38,7 +38,7 @@ jobs:
           Stop-Process -Id $p.Id -Force
           if ($r.StatusCode -ne 200 -or $r.Content -notmatch "Anime Watcher") { throw "UI did not load" }
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: AnimeWatcher-${{ github.ref_name }}
           path: AnimeWatcher.exe
