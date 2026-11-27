@@ -73,7 +73,8 @@ main{padding-bottom:60px}
 .row h2{margin:0 0 2px;padding:0 44px;font-size:19px;font-weight:700;display:flex;align-items:baseline;gap:10px}
 .row h2 small{font-size:12px;color:var(--mut);font-weight:400}
 .slider{position:relative}
-.track{display:flex;gap:2px;overflow-x:auto;padding:16px 44px 26px;scroll-behavior:smooth;scrollbar-width:none}
+.track{display:flex;gap:2px;overflow-x:auto;padding:16px 44px 26px;scroll-behavior:smooth;scrollbar-width:none;cursor:grab}
+.track.dragging{cursor:grabbing;user-select:none}.track.dragging *{pointer-events:none}
 .track::-webkit-scrollbar{display:none}
 .arrow{position:absolute;top:16px;bottom:26px;width:44px;border:0;background:#f4ede3d9;color:var(--fg);font-size:30px;cursor:pointer;z-index:5;opacity:0;transition:opacity .2s}
 .slider:hover .arrow,.arrow:focus-visible{opacity:1}
@@ -557,6 +558,7 @@ function render(force){
     const t = sl.querySelector(".track");
     sl.querySelector(".l").onclick = () => t.scrollBy({left:-t.clientWidth*0.85});
     sl.querySelector(".r").onclick = () => t.scrollBy({left: t.clientWidth*0.85});
+    dragScroll(t);
   });
   main.querySelectorAll("[data-page]").forEach(b => b.onclick = () => goPage(+b.dataset.page));
   main.querySelectorAll("[data-layout]").forEach(b => b.onclick = () => { layout = b.dataset.layout; store("layout", layout); render(true) });
@@ -625,6 +627,41 @@ function renderFlat(list){
     html += `<button data-page="${page+1}" ${page===pages-1?"disabled":""}>Next ›</button><span class="info">${page*PER+1}–${Math.min(list.length,(page+1)*PER)} of ${list.length} · ← → change page</span></nav>`;
   }
   return html;
+}
+// Drag a season row sideways with the mouse (touch already scrolls natively), with a
+// momentum glide on release. A drag never counts as a click on the card under it.
+function dragScroll(t){
+  let x0 = null, s0 = 0, moved = false, lastX = 0, lastT = 0, v = 0, raf = 0;
+  t.addEventListener("dragstart", e => e.preventDefault());
+  t.addEventListener("pointerdown", e => {
+    if(e.pointerType !== "mouse" || e.button !== 0 || e.target.closest("[data-watch]")) return;
+    cancelAnimationFrame(raf);
+    x0 = lastX = e.clientX; s0 = t.scrollLeft; moved = false; v = 0; lastT = performance.now();
+    const move = e => {
+      const dx = e.clientX - x0;
+      if(!moved){ if(Math.abs(dx) < 6) return; moved = true; t.classList.add("dragging"); t.style.scrollBehavior = "auto" }
+      t.scrollLeft = s0 - dx;
+      const now = performance.now(), dt = Math.max(1, now - lastT);
+      v = 0.8 * ((lastX - e.clientX) / dt) + 0.2 * v; lastX = e.clientX; lastT = now;
+    };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      x0 = null;
+      if(!moved) return;
+      t.classList.remove("dragging");
+      if(performance.now() - lastT > 80) v = 0;  // held still before letting go: no glide
+      let prev = performance.now();
+      const glide = now => {
+        const dt = now - prev; prev = now;
+        t.scrollLeft += v * dt; v *= Math.pow(0.95, dt / 16);
+        if(Math.abs(v) > 0.02) raf = requestAnimationFrame(glide); else t.style.scrollBehavior = "";
+      };
+      raf = requestAnimationFrame(glide);
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  });
+  // swallow the click that ends a drag so it doesn't open the show
+  t.addEventListener("click", e => { if(moved){ e.stopPropagation(); e.preventDefault(); moved = false } }, true);
 }
 function goPage(p){ const pages = Math.ceil(filtered().length / perPage()); if(p<0 || p>=pages) return; page = p; render(true); scrollTo({top: $("#main").offsetTop - 70, behavior:"smooth"}) }
 
