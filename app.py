@@ -98,6 +98,7 @@ DEFAULT_SETTINGS = {
     "adblock": True,           # block ads / pop-ups / off-site redirects in the watch window
     "show_episode_names": False,  # episode names & stills in the episode list (may spoil)
     "tmdb_api_key": "",        # optional, the user's own TMDB key: episode names when AniList has none
+    "library_dirs": [],        # folders scanned for downloaded episode files (play them from the app)
 }
 
 
@@ -1083,10 +1084,17 @@ def episode_list(show: dict, lo: int | None = None, names: bool = False) -> dict
             got.add(int(round(float(h.get("ep")) - off)))
         except (TypeError, ValueError):
             pass
+    local = set()
+    for k in (LIBRARY["by_show"].get(show["id"]) or {}):
+        try:
+            local.add(int(round(float(k) - off)))
+        except ValueError:
+            pass
     eps = []
     for n in range(lo, hi + 1):
         nm = ep_names.get(str(n)) or ["", ""]
-        eps.append({"n": n, "at": dates.get(str(n)), "aired": n <= aired, "downloaded": n in got,
+        eps.append({"n": n, "at": dates.get(str(n)), "aired": n <= aired or n in local,
+                    "downloaded": n in got or n in local, "local": n in local,
                     "name": nm[0], "thumb": nm[1]})
     return {"count": count, "aired": aired, "lo": lo, "hi": hi, "range": EP_RANGE, "offset": off,
             "next_ep": nxt if upcoming else None, "next_at": nxt_at if upcoming else None,
@@ -1557,6 +1565,141 @@ def handler_for(kind: str) -> str:
     return Path(p).stem if p else ""
 
 
+# --- Local library: episode files already on this PC ---------------------------------
+
+VIDEO_EXTS = {".mkv", ".mp4", ".avi", ".m4v", ".webm", ".mov", ".ts", ".wmv"}
+PARTIAL_EXTS = {".!qb", ".part", ".crdownload", ".!ut", ".bc!", ".tmp"}
+LIB_MAX_FILES = 60000
+# "[Group] Title - 07 (1080p) [hash].mkv" or "Title - 07v2 [1080p].mkv"
+FILE_RE = re.compile(r"^\s*(?:\[([^\]]+)\]\s*)?(.+?)\s+-\s+(\d{1,4}(?:\.\d+)?)(?:v\d+)?\b")
+# "Title S02E07 ..." / "Title.S02E07.1080p..."  (season numbering, not release numbering)
+SXE_RE = re.compile(r"^(.+?)[\s._-]+S(\d{1,2})E(\d{1,4})\b", re.I)
+# a bare episode number in a file inside a folder named after the show
+LOOSE_EP_RE = re.compile(r"(?:\b(?:E|EP|Episode)\s*\.?\s*|\s-\s|^)(\d{1,4})(?:v\d+)?\b", re.I)
+
+LIBRARY: dict = {"by_show": {}, "files": 0, "matched": 0, "scanned_at": 0, "scanning": False,
+                 "unmatched": [], "errors": []}
+_lib_lock = threading.Lock()
+
+
+def _show_name_keys(show: dict) -> set[str]:
+    names = [show.get("search_title"), show.get("title"), show.get("title_english")] + list(show.get("alt_titles") or [])
+    return {norm(n) for n in names if n and len(norm(n)) >= 3}
+
+
+def _iter_videos(root: Path):
+    count = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if not d.startswith((".", "$")) and d.lower() not in ("system volume information", "windows", "program files", "program files (x86)", "appdata")]
+        for fn in filenames:
+            ext = os.path.splitext(fn)[1].lower()
+            if ext in VIDEO_EXTS:
+                yield Path(dirpath) / fn
+                count += 1
+                if count >= LIB_MAX_FILES:
+                    return
+
+
+def scan_library() -> dict:
+    """Walk the library folders and map files to (show, release episode)."""
+    dirs = [d for d in (STORE.settings.get("library_dirs") or []) if d]
+    if not _lib_lock.acquire(blocking=False):
+        return LIBRARY
+    try:
+        LIBRARY["scanning"] = True
+        shows = STORE.shows()
+        keys = [(sh, _show_name_keys(sh)) for sh in shows]
+        by_key: dict[str, list] = {}
+        for sh, ks in keys:
+            for k in ks:
+                by_key.setdefault(k, []).append(sh)
+        found: dict[str, dict] = {}
+        files = matched = 0
+        unmatched, errors = [], []
+
+        def put(sh, rel_ep, path):
+            d = found.setdefault(sh["id"], {})
+            k = str(fmt_ep(rel_ep))
+            # keep the newest copy if there are several (v2 releases, re-downloads)
+            try:
+                if k not in d or path.stat().st_mtime > Path(d[k]).stat().st_mtime:
+                    d[k] = str(path)
+            except OSError:
+                d[k] = str(path)
+
+        for root in dirs:
+            rp = Path(root)
+            if not rp.is_dir():
+                errors.append(f"Folder not found: {root}")
+                continue
+            for f in _iter_videos(rp):
+                files += 1
+                stem = f.stem
+                hit = None
+                m = FILE_RE.match(stem)
+                if m:
+                    cands = by_key.get(norm(m.group(2))) or []
+                    if cands:
+                        hit = (cands[0], float(m.group(3)), False)
+                if not hit:
+                    m = SXE_RE.match(stem)
+                    if m:
+                        cands = by_key.get(norm(m.group(1).replace(".", " "))) or []
+                        if cands:
+                            hit = (cands[0], float(m.group(3)), True)
+                if not hit:
+                    # loose: a folder (or its parent) named after the show, a number in the file name
+                    for parent in (f.parent, f.parent.parent):
+                        pm = FILE_RE.match(parent.name)
+                        pname = pm.group(2) if pm else re.sub(r"[\[\(].*?[\]\)]", "", parent.name)
+                        cands = by_key.get(norm(pname)) or []
+                        if cands:
+                            em = LOOSE_EP_RE.search(stem)
+                            if em:
+                                hit = (cands[0], float(em.group(1)), False)
+                            break
+                if not hit:
+                    if len(unmatched) < 30:
+                        unmatched.append(f.name)
+                    continue
+                sh, ep, season_numbered = hit
+                rel = ep + float(sh.get("watch_offset") or 0) if season_numbered else ep
+                put(sh, rel, f)
+                matched += 1
+        LIBRARY.update(by_show=found, files=files, matched=matched, scanned_at=time.time(),
+                       unmatched=unmatched, errors=errors)
+        if dirs:
+            log.info("Library scan: %d video files, %d matched to %d shows", files, matched, len(found))
+    except Exception as e:
+        log.warning("Library scan failed: %s", e)
+        LIBRARY["errors"] = [str(e)]
+    finally:
+        LIBRARY["scanning"] = False
+        _lib_lock.release()
+    return LIBRARY
+
+
+def library_loop() -> None:
+    while True:
+        if STORE.settings.get("library_dirs"):
+            scan_library()
+        time.sleep(300)
+
+
+def local_file(show: dict, rel_ep) -> str | None:
+    try:
+        k = str(fmt_ep(float(rel_ep)))
+    except (TypeError, ValueError):
+        return None
+    p = (LIBRARY["by_show"].get(show["id"]) or {}).get(k)
+    return p if p and os.path.isfile(p) else None
+
+
+def library_status() -> dict:
+    return {k: LIBRARY[k] for k in ("files", "matched", "scanned_at", "scanning", "unmatched", "errors")} | {
+        "shows": len(LIBRARY["by_show"])}
+
+
 # --- Local web server (UI + JSON API) -----------------------------------------
 
 TOKEN = secrets.token_urlsafe(24)
@@ -1574,6 +1717,8 @@ def public_state() -> dict:
         bf = s.get("banner_file")
         s["banner"] = f"/poster/{bf}" if bf and s.get("banner_src") == s.get("banner_url") else s.get("banner_url")
         s["can_watch"] = can_watch(s)
+        loc = LIBRARY["by_show"].get(s["id"]) or {}
+        s["local_eps"] = sorted(float(k) for k in loc)
     w = WATCHER
     with _activity_lock:
         act = list(ACTIVITY)[-80:]
@@ -1583,6 +1728,7 @@ def public_state() -> dict:
         "activity": act,
         "handlers": {"torrent": handler_for("torrent"), "magnet": handler_for("magnet")},
         "apps": detect_torrent_apps(),
+        "library": library_status(),
     }
 
 
@@ -1737,6 +1883,8 @@ class Api(BaseHTTPRequestHandler):
                     st = STORE.settings
                     for k, v in b["settings"].items():
                         if k in DEFAULT_SETTINGS:
+                            if k == "library_dirs" and v != st.get(k):
+                                threading.Thread(target=scan_library, daemon=True).start()
                             st[k] = v
                     try:
                         set_autostart(bool(st.get("start_with_windows")))
@@ -1766,6 +1914,35 @@ class Api(BaseHTTPRequestHandler):
             if not p:
                 return {"imported": 0}
             return {"imported": import_legacy_config(Path(p))}
+
+        if path == "/api/pick_folder":
+            p = UI_HOOKS["pick_folder"]() if "pick_folder" in UI_HOOKS else None
+            if p:
+                with STORE.lock:
+                    dirs = list(STORE.settings.get("library_dirs") or [])
+                    if p not in dirs:
+                        dirs.append(p)
+                    STORE.settings["library_dirs"] = dirs
+                    STORE.save()
+                threading.Thread(target=scan_library, daemon=True).start()
+            return {"path": p or None, "library_dirs": STORE.settings.get("library_dirs") or []}
+
+        if path == "/api/library/rescan":
+            scan_library()
+            return library_status()
+
+        if path in ("/api/play", "/api/reveal"):
+            show = STORE.get_show(b.get("id") or "")
+            f = local_file(show, b.get("ep")) if show else None
+            if not f:
+                raise ApiError("That episode isn't in your library folders (moved or deleted?)")
+            if path == "/api/play":
+                os.startfile(f)
+                activity(f"Playing {Path(f).name}", show_id=show["id"])
+            else:
+                import subprocess
+                subprocess.Popen(["explorer", "/select,", f])
+            return {"ok": True}
 
         if path == "/api/pick_app":
             p = UI_HOOKS["pick_exe"]() if "pick_exe" in UI_HOOKS else None
@@ -2195,6 +2372,7 @@ def main() -> int:
 
     WATCHER = Watcher()
     WATCHER.start()
+    threading.Thread(target=library_loop, daemon=True).start()
     unmatched = [x["id"] for x in STORE.shows() if not x.get("anilist_id") and x.get("needs_review")]
     if unmatched:
         threading.Thread(target=_match_imported, args=(unmatched,), daemon=True).start()
@@ -2235,6 +2413,10 @@ def main() -> int:
                                       file_types=("Programs (*.exe)",))
         return r[0] if r else None
 
+    def pick_folder():
+        r = window.create_file_dialog(webview.FileDialog.FOLDER)
+        return (r[0] if isinstance(r, (list, tuple)) else r) if r else None
+
     def open_watch(show_id, ep):
         """Open (or reuse) the watch window for a show / episode."""
         sess = next(iter(WATCH_SESSIONS.values()), None)
@@ -2262,7 +2444,8 @@ def main() -> int:
         win.events.loaded += inject
         win.events.closed += lambda *_: WATCH_SESSIONS.pop(id(win), None)
 
-    UI_HOOKS.update(show_window=show_window, pick_file=pick_file, pick_exe=pick_exe, open_watch=open_watch)
+    UI_HOOKS.update(show_window=show_window, pick_file=pick_file, pick_exe=pick_exe, pick_folder=pick_folder,
+                    open_watch=open_watch)
 
     def on_closing():
         if not quitting["v"] and STORE.settings.get("close_to_tray", True):

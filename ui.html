@@ -215,6 +215,15 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .ept.up.next{opacity:1} .ept.up.next .d{color:var(--blue)}
 .ept.up:hover{transform:none;box-shadow:none;border-color:var(--line)}
 .ept.flash{animation:flash 1.2s ease 2}
+.pc{font-size:10px;font-weight:800;color:#2f6b3d;background:#e3f0e3;border:1px solid #b9d6bb;border-radius:4px;padding:0 5px;letter-spacing:.04em;text-transform:uppercase;line-height:16px}
+.ept.card .th .pc{position:absolute;left:8px;bottom:8px}
+.pmenu{position:fixed;z-index:1000;min-width:180px;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 28px #2f292433;padding:5px;display:flex;flex-direction:column}
+.pmenu button{all:unset;padding:8px 12px;border-radius:5px;cursor:pointer;font-size:13.5px;display:flex;gap:8px;align-items:center}
+.pmenu button:hover,.pmenu button:focus-visible{background:var(--panel2)}
+.pmenu button[disabled]{opacity:.45;cursor:default;background:none}
+.libdirs{display:flex;flex-direction:column;gap:6px}
+.libdirs .ld{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:13px}
+.libdirs .ld span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
 @keyframes flash{50%{box-shadow:0 0 0 3px var(--accent)}}
 .ept.card{padding:0;min-height:0;overflow:hidden;justify-content:flex-start;gap:0}
 .ept.card .th{position:relative;aspect-ratio:16/9;background:#d8ccbc center/cover no-repeat;display:block}
@@ -553,7 +562,7 @@ function render(force){
   main.innerHTML = html;
   main.querySelectorAll(".row").forEach(r => { const t=r.querySelector(".track"); if(t && scrolls[r.dataset.k]){ t.style.scrollBehavior="auto"; t.scrollLeft=scrolls[r.dataset.k]; t.style.scrollBehavior="" } });
   main.querySelectorAll("[data-id]").forEach(c => c.addEventListener("click", e => { if(!e.target.closest("[data-watch]")) openShow(c.dataset.id) }));
-  main.querySelectorAll("[data-watch]").forEach(b => b.onclick = e => { e.stopPropagation(); watch(b.dataset.watch, b.dataset.ep) });
+  main.querySelectorAll("[data-watch]").forEach(b => b.onclick = e => { e.stopPropagation(); play(b.dataset.watch, b.dataset.ep) });
   main.querySelectorAll(".slider").forEach(sl => {
     const t = sl.querySelector(".track");
     sl.querySelector(".l").onclick = () => t.scrollBy({left:-t.clientWidth*0.85});
@@ -615,7 +624,7 @@ function renderFlat(list){
         <span class="m opt">${airedTs(s) ? esc(fmtDate(airedTs(s))) : "–"}</span>
         <span class="m opt">${mode==="added" ? esc(fmtDate(s.added_at||now())) : (s.last_download_at ? esc(fmtDate(s.last_download_at)) : "–")}</span>
         <span class="m opt">${esc(s.group || "Any")}</span>
-        <span class="acts">${s.can_watch ? `<button class="mini" data-watch="${s.id}" data-ep="${s.last_episode||1}" aria-label="Watch episode ${epOf(s, s.last_episode||1)}">${PLAY}</button>` : ""}<button class="mini" aria-label="Open details">⋯</button></span></div>`;
+        <span class="acts">${canPlay(s, s.last_episode||1) ? `<button class="mini" data-watch="${s.id}" data-ep="${s.last_episode||1}" aria-label="${playLabel(s, s.last_episode||1)}" title="${playLabel(s, s.last_episode||1)}${hasLocal(s, s.last_episode||1) ? " (file on your PC)" : ""}">${PLAY}</button>` : ""}<button class="mini" aria-label="Open details">⋯</button></span></div>`;
     }
     html += `</div>`;
   } else {
@@ -737,7 +746,7 @@ function heroDrag(h){
   h.addEventListener("dragstart", e => e.preventDefault());
   h.addEventListener("click", e => {
     const b = e.target.closest("[data-hero],[data-hwatch],[data-hinfo]"); if(!b) return;
-    if(b.dataset.hwatch) watch(b.dataset.hwatch, +b.dataset.ep);
+    if(b.dataset.hwatch) play(b.dataset.hwatch, +b.dataset.ep);
     else if(b.dataset.hinfo) openShow(b.dataset.hinfo);
     else if(b.dataset.hero !== heroCur && !heroBusy){
       heroGo(heroIds.indexOf(b.dataset.hero) > heroIds.indexOf(heroCur) ? 1 : -1, b.dataset.hero); heroRestart() }
@@ -770,7 +779,7 @@ function heroSlide(id){
       <h1>${esc(f.title_english || f.title)}</h1>
       <div class="meta"><span class="score ${f.score?"":"none"}">${f.score?"★ "+f.score.toFixed(2):"No score"}</span><span>${esc(seasonLabel(f))}</span><span>Episode ${epOf(f, f.last_episode)}${f.total_episodes?" of "+f.total_episodes:""}</span>${airedTs(f)?`<span>${esc(airedText(f))}</span>`:""}<span>${esc(f.group||"Any group")}</span></div>
       <p>${esc(f.synopsis||"")}</p>
-      <div class="actions">${f.can_watch ? `<button class="btn red big" data-hwatch="${f.id}" data-ep="${f.last_episode||1}">${PLAY} Watch ep ${epOf(f, f.last_episode||1)}</button>` : ""}<button class="btn big" data-hinfo="${f.id}">ⓘ More info</button></div></div></div>`;
+      <div class="actions">${canPlay(f, f.last_episode||1) ? `<button class="btn red big" data-hwatch="${f.id}" data-ep="${f.last_episode||1}">${PLAY} ${playLabel(f, f.last_episode||1)}</button>` : ""}<button class="btn big" data-hinfo="${f.id}">ⓘ More info</button></div></div></div>`;
 }
 function heroPaint(){
   const h = $("#hero");
@@ -802,6 +811,30 @@ async function poll(){
 }
 setInterval(poll, 4000);
 poll();
+
+// episode files found in the library folders (release numbering, like last_episode)
+function hasLocal(s, ep){ return !!(s && s.local_eps && ep != null && s.local_eps.includes(+ep)) }
+function canPlay(s, ep){ return s.can_watch || hasLocal(s, ep) }
+function playLabel(s, ep){ return hasLocal(s, ep) ? `Play ep ${epOf(s, ep)}` : `Watch ep ${epOf(s, ep)}` }
+async function playFile(id, ep){ try{ await api("/api/play", {id, ep:+ep}) }catch(e){ toast(e.message) } }
+// the file on this PC if there is one, otherwise stream
+function play(id, ep){ const s = S.shows.find(x => x.id === id); return hasLocal(s, ep) ? playFile(id, ep) : watch(id, ep) }
+function popMenu(anchor, items){
+  closeMenu();
+  const m = document.createElement("div"); m.className = "pmenu"; m.setAttribute("role", "menu");
+  m.innerHTML = items.map((it, i) => `<button type="button" role="menuitem" data-i="${i}" ${it.disabled ? "disabled" : ""}>${it.label}</button>`).join("");
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  m.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 6 : r.top - h - 6) + "px";
+  m.querySelectorAll("button").forEach(b => b.onclick = e => { e.stopPropagation(); closeMenu(); items[+b.dataset.i].run() });
+  m.querySelector("button:not([disabled])")?.focus();
+  setTimeout(() => { document.addEventListener("pointerdown", menuAway, true); document.addEventListener("keydown", menuKey, true) });
+}
+function menuAway(e){ if(!e.target.closest(".pmenu")) closeMenu() }
+function menuKey(e){ if(e.key === "Escape"){ e.stopPropagation(); closeMenu() } }
+function closeMenu(){ document.querySelectorAll(".pmenu").forEach(m => m.remove());
+  document.removeEventListener("pointerdown", menuAway, true); document.removeEventListener("keydown", menuKey, true) }
 
 async function watch(id, ep){
   try{ const r = await api("/api/watch", {show_id:id, episode: ep===undefined || ep===null ? null : +ep}); if(S.settings.watch_open_in==="browser") toast("Opened in your browser") }
@@ -839,19 +872,20 @@ function renderEpisodes(s, focusEp){
     const date = up ? (next ? "Airs " + futureDate(d.next_at) : (e.at ? futureDate(e.at) : "Not aired yet"))
                     : (latest ? "New" + (e.at ? " · " + epDate(e.at) : "") : epDate(e.at) || "Aired");
     const cls = "ept" + (up ? " up" : "") + (next ? " next" : "") + (latest ? " latest" : "") + (cards ? " card" : "");
-    const aria = up ? `Episode ${e.n}, ${date}` : `Watch episode ${e.n}${e.downloaded ? ", downloaded" : ""}`;
+    const aria = up ? `Episode ${e.n}, ${date}` : `Episode ${e.n}${e.local ? ", on your PC" : e.downloaded ? ", downloaded" : ""}`;
+    const pc = e.local ? `<span class="pc" title="This episode's file is on your PC">On PC</span>` : "";
     const thumb = cards && !up && /^https:\/\//.test(e.thumb||"") ? ` style="background-image:url('${esc(e.thumb)}')"` : "";
     if(cards) return `<button type="button" class="${cls}" data-ep="${e.n}" data-up="${up?1:""}" aria-label="${esc(aria)}">
-      <span class="th"${thumb}><span class="no">EP ${e.n}</span><i class="dot ${dot}"></i>${up?"":`<span class="pl">${PLAY}</span>`}</span>
+      <span class="th"${thumb}><span class="no">EP ${e.n}</span><i class="dot ${dot}"></i>${pc}${up?"":`<span class="pl">${PLAY}</span>`}</span>
       <span class="tx"><span class="nm">${esc(up ? (next ? "Next episode" : "Not aired yet") : (e.name || "Episode "+e.n))}</span><span class="d">${esc(date)}</span></span></button>`;
     return `<button type="button" class="${cls}" data-ep="${e.n}" data-up="${up?1:""}" aria-label="${esc(aria)}">
-      <span class="n"><b>${e.n}</b><i class="dot ${dot}"></i></span><span class="d">${esc(date)}</span>${up?"":`<span class="pl">${PLAY}</span>`}</button>`;
+      <span class="n"><b>${e.n}</b><i class="dot ${dot}"></i>${pc}</span><span class="d">${esc(date)}</span>${up?"":`<span class="pl">${PLAY}</span>`}</button>`;
   };
   panel.innerHTML = `
     ${long ? `<div class="eptools"><div class="rng">${chips.join("")}</div>
       <label class="goto">Go to ep <input type="number" id="ep_go" min="1" max="${d.count}" placeholder="${Math.max(1, d.aired - 50)}"></label>
       <button type="button" class="rchip" id="ep_ord">${epView.desc ? "Newest first ↓" : "Oldest first ↑"}</button></div>` : ""}
-    <div class="eplegend"><span><i class="dot dl"></i>Downloaded</span><span><i class="dot new"></i>Latest out</span><span><i class="dot up"></i>Not aired yet</span>
+    <div class="eplegend"><span><i class="dot dl"></i>Downloaded</span>${d.eps.some(e => e.local) ? `<span><span class="pc">On PC</span>File on your PC</span>` : ""}<span><i class="dot new"></i>Latest out</span><span><i class="dot up"></i>Not aired yet</span>
       <span class="grow"></span><span>${!s.can_watch ? "Set a watch link in Settings to stream episodes" : wantNames && !d.has_names ? (d.tmdb_key ? "No episode names on AniList or TMDB for this show" : "No episode names on AniList — add a TMDB key in Settings for newer shows") : !wantNames ? "Spoiler-free: numbers and dates only" : d.names_source === "TMDB" ? "Names & stills from TMDB · click an episode to watch it" : "Click an episode to watch it"}</span></div>
     <div class="epgrid${cards ? " cards" : ""}">${eps.map(tile).join("")}</div>`;
   panel.querySelectorAll(".rchip[data-lo]").forEach(b => b.onclick = () => loadEpisodes(s, +b.dataset.lo));
@@ -861,10 +895,14 @@ function renderEpisodes(s, focusEp){
     const lo = Math.floor((n - 1) / d.range) * d.range + 1;
     lo === d.lo ? focusTile(n) : loadEpisodes(s, lo, n) };
   panel.querySelectorAll(".ept").forEach(b => b.onclick = () => {
-    const n = +b.dataset.ep;
+    const n = +b.dataset.ep, rel = n + (d.offset || 0), e = d.eps.find(x => x.n === n);
+    if(e && e.local) return popMenu(b, [
+      {label: `${PLAY} Play file`, run: () => playFile(s.id, rel)},
+      {label: "Show in folder", run: () => api("/api/reveal", {id: s.id, ep: rel}).catch(er => toast(er.message))},
+      {label: "Stream instead", disabled: !s.can_watch, run: () => watch(s.id, rel)}]);
     if(b.dataset.up) return toast(n === d.next_ep ? `Episode ${n} airs ${futureDate(d.next_at)} — you'll get a notification` : `Episode ${n} hasn't aired yet`);
     if(!s.can_watch) return toast("Set a watch link template in Settings › Watch links first");
-    watch(s.id, n + (d.offset || 0));
+    watch(s.id, rel);
   });
   if(focusEp) focusTile(focusEp);
 }
@@ -978,7 +1016,7 @@ function openShow(id){
     <div class="poster" style="${s.poster ? `background-image:url('${esc(s.poster)}')` : ""}"></div>
     <div class="txt"><h2>${esc(s.title_english || s.title)}</h2><div class="sub">${esc(s.title_english && s.title !== s.title_english ? s.title : "")}</div>
       <div class="facts"><span class="score ${s.score?"":"none"}">${s.score?"★ "+s.score.toFixed(2):"No score"}</span>${premiereLabel(s)?`<span>Premiered ${esc(premiereLabel(s))}</span>`:""}<span>${esc(s.status||"")}</span>${s.total_episodes?`<span>${s.total_episodes} eps</span>`:""}${nextText(s)?`<span style="color:var(--blue)">${esc(nextText(s))}</span>`:""}</div></div>
-    ${s.can_watch ? `<button class="btn red big" id="e_watch">${PLAY} Watch ep ${epOf(s, ep)}</button>` : ""}
+    ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
   </div>
   <div class="mtabs" role="tablist">
     <button type="button" role="tab" id="t_eps" aria-selected="true" aria-controls="epPanel">Episodes <span id="t_epsn"></span></button>
@@ -1030,7 +1068,7 @@ function openShow(id){
   epView = {id, lo:null, desc:null, data:null};
   loadEpisodes(s, null);
   const err = $("#e_err");
-  if($("#e_watch")) $("#e_watch").onclick = () => watch(id, ep);
+  if($("#e_watch")) $("#e_watch").onclick = () => play(id, ep);
   if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
   $("#modal").querySelectorAll("[data-hwatch]").forEach(b => b.onclick = () => watch(id, b.dataset.hwatch));
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), $("#e_title").value, $("#e_group").value);
@@ -1145,6 +1183,11 @@ function renderSettings(){
     </div>
     <label class="chk"><input type="checkbox" id="s_adblock" ${st.adblock!==false?"checked":""}> Block ads, pop-ups and redirects in the app's watch window</label>
   </div></div>
+  <div class="sec"><h3>Library folders</h3><div class="list2">
+    <div class="libdirs" id="s_libdirs">${(st.library_dirs||[]).map((d, i) => `<div class="ld"><span title="${esc(d)}">${esc(d)}</span><button type="button" class="mini" data-lrm="${i}" aria-label="Remove ${esc(d)}">✕</button></div>`).join("") || `<span class="hint">No folders yet.</span>`}</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn" id="s_libadd">＋ Add folder…</button><button type="button" class="btn" id="s_librescan" ${(st.library_dirs||[]).length ? "" : "disabled"}>Rescan</button><span class="hint" id="s_libstat">${libStatText()}</span></div>
+    <span class="hint">Add the folder your torrent app saves to. Episode files there (e.g. “[SubsPlease] Show - 07 (1080p).mkv”) are matched to your shows, marked “On PC” in the episode list, and ▶ plays them in your normal video player. Rescanned every 5 minutes.</span>
+  </div></div>
   <div class="sec"><h3>Episode names <span style="text-transform:none;letter-spacing:0">(optional)</span></h3><div class="list2">
     <label class="f">Your TMDB API key or read access token
       <span style="display:flex;gap:6px"><input class="inp" id="s_tmdb" type="password" autocomplete="off" spellcheck="false" style="flex:1" value="${esc(st.tmdb_api_key||"")}" placeholder="Paste your own key"><button type="button" class="btn" id="s_tmdbshow" aria-label="Show or hide key">Show</button><button type="button" class="btn" id="s_tmdbtest">Test</button></span></label>
@@ -1186,6 +1229,12 @@ function renderSettings(){
     readSettingsForm(); renderSettings();
   };
   renderSites(); renderGroups();
+  $("#s_libadd").onclick = async () => { readSettingsForm();
+    try{ const r = await api("/api/pick_folder", {}); if(r.path){ draft.settings.library_dirs = r.library_dirs; S.settings.library_dirs = r.library_dirs; renderSettings(); setTimeout(libStatRefresh, 1500) } }
+    catch(e){ toast(e.message) } };
+  $("#s_libdirs").querySelectorAll("[data-lrm]").forEach(b => b.onclick = () => { readSettingsForm(); draft.settings.library_dirs = (draft.settings.library_dirs||[]).filter((_, i) => i !== +b.dataset.lrm); renderSettings() });
+  $("#s_librescan").onclick = async () => { const b = $("#s_librescan"); b.disabled = true; $("#s_libstat").textContent = "Scanning…";
+    try{ S.library = await api("/api/library/rescan", {}); $("#s_libstat").textContent = libStatText(); poll() }catch(e){ toast(e.message) } b.disabled = false };
   $("#s_tmdbshow").onclick = () => { const i = $("#s_tmdb"); i.type = i.type === "password" ? "text" : "password"; $("#s_tmdbshow").textContent = i.type === "password" ? "Show" : "Hide" };
   $("#s_tmdbtest").onclick = async () => { const b = $("#s_tmdbtest"); b.disabled = true;
     try{ await api("/api/tmdb_test", {key: $("#s_tmdb").value}); toast("TMDB key works — save to use it") }catch(e){ toast(e.message) } b.disabled = false };
@@ -1216,6 +1265,12 @@ function renderGroups(){
   $("#s_groups").querySelectorAll("[data-dn]").forEach(b => b.onclick = () => mv(+b.dataset.dn,1));
   $("#s_groups").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { readSettingsForm(); draft.groups.splice(+b.dataset.rm,1); renderSettings() });
 }
+function libStatText(){ const L = S.library || {};
+  if(L.scanning) return "Scanning…";
+  if(!L.scanned_at) return "";
+  return `${L.matched} of ${L.files} video file${L.files === 1 ? "" : "s"} matched to ${L.shows} show${L.shows === 1 ? "" : "s"} · scanned ${ago(L.scanned_at)}`
+    + (L.errors && L.errors.length ? " · " + L.errors.join("; ") : "") }
+async function libStatRefresh(){ await poll(); const el = $("#s_libstat"); if(el) el.textContent = libStatText() }
 function readSettingsForm(){
   const st = draft.settings, list = v => v.split(",").map(x=>x.trim()).filter(Boolean);
   const ow = $("#s_open").value;
