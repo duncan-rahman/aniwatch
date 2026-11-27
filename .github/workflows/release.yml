@@ -14,9 +14,9 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
@@ -38,7 +38,7 @@ jobs:
           Stop-Process -Id $p.Id -Force
           if ($r.StatusCode -ne 200 -or $r.Content -notmatch "Anime Watcher") { throw "UI did not load" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: AnimeWatcher-${{ github.ref_name }}
           path: AnimeWatcher.exe
