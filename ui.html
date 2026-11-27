@@ -100,6 +100,14 @@ main{padding-bottom:60px}
 .dvd .sc b{color:#f5c518}
 .dvd .tags{position:absolute;top:7px;left:13px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .tag{font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 6px;border-radius:3px;text-transform:uppercase;background:#000000a0;color:#fff}
+.tag.listonly{background:#7a7064}
+.askdlg{position:fixed;inset:0;z-index:900;background:#2f292455;display:flex;align-items:center;justify-content:center;padding:16px}
+.askdlg .box{background:var(--panel);border-radius:10px;box-shadow:0 16px 48px #2f292455;max-width:440px;width:100%;padding:22px 24px}
+.askdlg h3{margin:0 0 6px;font-size:18px}.askdlg p{margin:0 0 18px;color:var(--fg2);font-size:14px;line-height:1.45}
+.askdlg .opts{display:flex;flex-direction:column;gap:8px}
+.askdlg .opts .btn{justify-content:flex-start;text-align:left;padding:10px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.askdlg .opts .btn small{font-weight:400;opacity:.85;font-size:12px}
+.askdlg .cancel{margin-top:12px;background:none;border:0;color:var(--mut);cursor:pointer;font-size:13px;padding:4px}
 .tag.new{background:var(--accent)} .tag.added{background:#5f6f52} .tag.paused{background:#6b5446}
 .tag.break{background:#1f4e7a} .tag.done{background:#2b5d34} .tag.verify{background:#8a6d00} .tag.err{background:#8e2a20}
 .dvd .bot{position:absolute;left:6px;right:0;bottom:0;padding:34px 8px 9px;background:linear-gradient(0deg,#000000f2,#000000b3 60%,#00000000);color:#fff}
@@ -483,6 +491,7 @@ function tagsHtml(s, extra){
   else if(isAdded(s) && extra?.added) t.push('<span class="tag added">Added</span>');
   if(extra?.season) t.push(`<span class="tag">${esc(seasonLabel(s))}</span>`);
   if(s.paused) t.push('<span class="tag paused">Paused</span>');
+  else if(s.download === false && !trackOnly()) t.push('<span class="tag listonly" title="Torrents are not downloaded for this show">List only</span>');
   else if(s.dormant) t.push(`<span class="tag ${s.status==="Finished Airing"?"done":"break"}">${s.status==="Finished Airing"?"Finished":"On break"}</span>`);
   if(s.needs_review) t.push('<span class="tag verify">Verify</span>');
   if(s.last_error) t.push(`<span class="tag err" title="${esc(s.last_error)}">Error</span>`);
@@ -976,9 +985,10 @@ async function loadRecs(){
   list.querySelectorAll("[data-al]").forEach(b => b.onclick = () => api("/api/open", {target:"https://anilist.co/anime/"+b.dataset.al}));
   list.querySelectorAll("[data-add]").forEach(b => b.onclick = async () => {
     const id = +b.dataset.add, m = rec.items.find(x => x.anilist_id === id);
+    const dl = await askDownload(m ? m.title : "this show"); if(dl === null) return;
     b.disabled = true; b.textContent = "Adding…";
     try{
-      await api("/api/shows", {mal_url: "https://anilist.co/anime/" + id});
+      await api("/api/shows", {mal_url: "https://anilist.co/anime/" + id, download: dl});
       rec.added.add(id); b.className = "btn trk done"; b.textContent = "✓ Tracking";
       toast(`Added ${m ? m.title : "show"} — checking for episodes`); poll();
     }catch(e){ b.disabled = false; b.textContent = "＋ Track"; toast(e.message) }
@@ -1025,6 +1035,7 @@ function openShow(id){
   </div>
   <div class="mbody" id="epPanel" role="tabpanel"><div class="epmsg">Loading episodes…</div></div>
   <div class="mbody" id="aboutPanel" role="tabpanel" hidden>
+    ${trackOnly() ? "" : `<button type="button" class="sw" id="e_dl" role="switch" aria-checked="${s.download===false?"false":"true"}" style="margin:0 0 12px"><span class="knob"></span>Download torrents for this show <small>${s.download===false?"(off — list only)":"(new episodes go to your torrent app)"}</small></button>`}
     <div class="facts">${s.studios?.length?`<span><b>Studio</b> ${esc(s.studios.join(", "))}</span>`:""}${s.genres?.length?`<span><b>Genres</b> ${esc(s.genres.join(", "))}</span>`:""}
       ${airedTs(s)?`<span><b>Last aired</b> ${esc(new Date(airedTs(s)*1000).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"}))}${s.last_aired_ep!=null?" (ep "+esc(epOf(s, s.last_aired_ep))+")":""}</span>`:""}
       <span><b>Checked</b> <span id="chk">${ago(s.last_checked_at)}</span></span></div>
@@ -1069,6 +1080,12 @@ function openShow(id){
   loadEpisodes(s, null);
   const err = $("#e_err");
   if($("#e_watch")) $("#e_watch").onclick = () => play(id, ep);
+  if($("#e_dl")) $("#e_dl").onclick = async () => {
+    const b = $("#e_dl"), on = b.getAttribute("aria-checked") !== "true";
+    b.setAttribute("aria-checked", on); b.querySelector("small").textContent = on ? "(new episodes go to your torrent app)" : "(off — list only)";
+    try{ await api(`/api/shows/${id}/update`, {download: on}); toast(on ? "Torrent downloads on for this show" : "List only — torrents won't be downloaded for this show"); poll() }
+    catch(e){ b.setAttribute("aria-checked", !on); toast(e.message) }
+  };
   if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
   $("#modal").querySelectorAll("[data-hwatch]").forEach(b => b.onclick = () => watch(id, b.dataset.hwatch));
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), $("#e_title").value, $("#e_group").value);
@@ -1096,6 +1113,27 @@ function openShow(id){
 }
 function refreshOpenShow(){ const s = S.shows.find(x=>x.id===openId); const c = $("#chk"); if(s && c) c.textContent = ago(s.last_checked_at) }
 
+// Ask whether a newly added show should also get torrent downloads. Resolves true / false, or null if cancelled.
+function askDownload(title){
+  if(trackOnly()) return Promise.resolve(true);  // downloads are off app-wide anyway
+  return new Promise(res => {
+    const prev = document.activeElement;
+    const d = document.createElement("div"); d.className = "askdlg";
+    d.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-labelledby="ask_h">
+      <h3 id="ask_h">Download episodes too?</h3>
+      <p>Add <b>${esc(title)}</b> to the torrent downloads, or just to your list? You can change this later in the show's About &amp; tracking tab.</p>
+      <div class="opts"><button type="button" class="btn red" data-v="1">Add &amp; download torrents<small>New episodes are sent to your torrent app automatically</small></button>
+        <button type="button" class="btn" data-v="0">Just add to my list<small>Track episodes and get notified, but don't download</small></button></div>
+      <button type="button" class="cancel" data-v="">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = v => { d.remove(); document.removeEventListener("keydown", key, true); prev?.focus?.(); res(v) };
+    const key = e => { if(e.key === "Escape"){ e.stopPropagation(); e.preventDefault(); done(null) } };
+    document.addEventListener("keydown", key, true);
+    d.addEventListener("click", e => { if(e.target === d) return done(null);
+      const b = e.target.closest("[data-v]"); if(b) done(b.dataset.v === "" ? null : b.dataset.v === "1") });
+    d.querySelector("[data-v='1']").focus();
+  });
+}
 function openAdd(){
   openId = null;
   $("#modal").setAttribute("aria-label", "Add anime");
@@ -1135,13 +1173,14 @@ function addStep2(m){
       <label class="f">Already have up to episode<input id="a_ep" type="number" min="0" value="0"><span class="hint">0 grabs every episode that's out.</span></label>
     </div>
     <div class="preview" id="a_prev"></div>
-    <div class="bar"><button class="btn red" id="a_add">Add &amp; start tracking</button><button class="btn" id="a_test">Test search</button></div>`;
+    <div class="bar"><button class="btn red" id="a_add">Add…</button><button class="btn" id="a_test">Test search</button></div>`;
   $("#a_test").onclick = () => runPreview($("#a_test"), $("#a_prev"), $("#a_title").value, $("#a_group").value);
   $("#a_add").onclick = async () => {
+    const dl = await askDownload(m.title_english || m.title); if(dl === null) return;
     $("#a_add").disabled = true; $("#a_err").textContent = "";
     try{
-      await api("/api/shows", {mal_url:m.mal_url, search_title:$("#a_title").value, group:$("#a_group").value, last_episode:+$("#a_ep").value||0});
-      closeModal(); toast("Added — checking for episodes now"); poll();
+      await api("/api/shows", {mal_url:m.mal_url, search_title:$("#a_title").value, group:$("#a_group").value, last_episode:+$("#a_ep").value||0, download:dl});
+      closeModal(); toast(dl ? "Added — checking for episodes now" : "Added to your list (no downloads) — checking for episodes"); poll();
     }catch(e){ $("#a_err").textContent = e.message; $("#a_add").disabled = false }
   };
 }

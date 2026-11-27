@@ -587,8 +587,15 @@ def _download_torrent_file(item: dict) -> str:
     return str(path)
 
 
-def hand_off(item: dict) -> str:
+def wants_download(show: dict) -> bool:
+    """Torrents are sent for this show (global download method on, and the show's own toggle)."""
+    return STORE.settings.get("download_method", "torrent") != "none" and show.get("download", True) is not False
+
+
+def hand_off(item: dict, show: dict | None = None) -> str:
     """Send a release to the torrent app. Returns a short description."""
+    if show is not None and not wants_download(show):
+        return "tracked"
     if DRY_RUN:
         return "dry run — not opened"
     method = STORE.settings.get("download_method", "torrent")
@@ -1080,6 +1087,8 @@ def episode_list(show: dict, lo: int | None = None, names: bool = False) -> dict
 
     got = set()
     for h in show.get("history") or []:
+        if h.get("tracked"):
+            continue
         try:
             got.add(int(round(float(h.get("ep")) - off)))
         except (TypeError, ValueError):
@@ -1390,22 +1399,25 @@ class Watcher(threading.Thread):
         added = 0
         for ep, item in found:
             try:
-                how = hand_off(item)
+                how = hand_off(item, show)
             except Exception as e:
                 activity(f"{name} ep {fmt_ep(ep)}: hand-off failed — {e}", "error", show["id"])
                 break  # don't skip ahead past a failed episode
             added += 1
             with STORE.lock:
                 show["last_episode"] = fmt_ep(max(ep, float(show.get("last_episode") or 0)))
-                show["last_download_at"] = time.time()
+                if how != "tracked":
+                    show["last_download_at"] = time.time()
                 show.setdefault("history", []).insert(0, {"ep": fmt_ep(ep), "title": item["title"],
-                                                          "site": item.get("site"), "at": time.time()})
+                                                          "site": item.get("site"), "at": time.time(),
+                                                          **({"tracked": True} if how == "tracked" else {})})
                 del show["history"][50:]
                 STORE.save()
             epl = fmt_ep(ep) if not float(show.get("watch_offset") or 0) else \
                 f"{watch_episode_number(show, ep)} (#{fmt_ep(ep)})"
             if how == "tracked":
-                activity(f"{name}: ep {epl} is out (not downloaded — track-only mode)", show_id=show["id"])
+                why = "downloads are off for this show" if show.get("download", True) is False else "track-only mode"
+                activity(f"{name}: ep {epl} is out (not downloaded — {why})", show_id=show["id"])
             else:
                 activity(f"{name}: ep {epl} sent to torrent app ({how})", show_id=show["id"])
             if self.notifier and STORE.settings.get("notifications", True):
@@ -1424,13 +1436,15 @@ WATCHER: Watcher
 
 # --- Show management -----------------------------------------------------------
 
-def new_show(meta: dict | None, *, search_title: str, group: str, last_episode: float, title: str = "") -> dict:
+def new_show(meta: dict | None, *, search_title: str, group: str, last_episode: float, title: str = "",
+             download: bool = True) -> dict:
     show = {
         "id": _new_id(), "mal_id": None, "mal_url": "", "title": title or search_title, "title_english": "",
         "alt_titles": [], "image": None, "score": None, "season": None, "year": None,
         "total_episodes": None, "status": "", "synopsis": "", "genres": [], "studios": [],
         "meta_updated_at": 0, "search_title": search_title, "group": group,
         "last_episode": fmt_ep(float(last_episode or 0)), "paused": False, "needs_review": False,
+        "download": bool(download),
         "added_at": time.time(), "last_download_at": None, "last_checked_at": None, "last_error": None,
         "history": [],
     }
@@ -1830,11 +1844,13 @@ class Api(BaseHTTPRequestHandler):
             if meta and any(s.get("anilist_id") == meta["anilist_id"] for s in STORE.shows()):
                 raise ApiError("That anime is already in your list")
             show = new_show(meta, search_title=(b.get("search_title") or (meta or {}).get("title", "")).strip(),
-                            group=(b.get("group") or "").strip(), last_episode=float(b.get("last_episode") or 0))
+                            group=(b.get("group") or "").strip(), last_episode=float(b.get("last_episode") or 0),
+                            download=b.get("download", True) is not False)
             with STORE.lock:
                 STORE.shows().append(show)
                 STORE.save()
-            activity(f"Added {show['title']}", show_id=show["id"])
+            activity(f"Added {show['title']}" + ("" if show["download"] else " (list only — no torrent downloads)"),
+                     show_id=show["id"])
             if show["last_episode"]:
                 auto_watch_offset(show)
             WATCHER.request(show["id"])
@@ -1975,6 +1991,8 @@ class Api(BaseHTTPRequestHandler):
     def show_action(self, show: dict, action: str, b: dict):
         if action == "update":
             with STORE.lock:
+                if "download" in b:
+                    show["download"] = bool(b["download"])
                 for k in ("search_title", "group", "paused"):
                     if k in b:
                         show[k] = b[k].strip() if isinstance(b[k], str) else b[k]
