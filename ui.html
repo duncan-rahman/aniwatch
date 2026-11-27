@@ -56,6 +56,12 @@ a{color:inherit}
 .hero .meta{display:flex;gap:14px;align-items:center;color:var(--fg2);margin-bottom:10px;flex-wrap:wrap}
 .hero p{color:var(--fg2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 16px}
 .hero .actions{display:flex;gap:10px;flex-wrap:wrap}
+.hero .bgimg,.hero .poster,.hero .info{transition:opacity .35s ease}
+.hero.fading .bgimg,.hero.fading .poster,.hero.fading .info{opacity:0}
+.hero .hdots{position:absolute;right:7%;bottom:16px;display:flex;gap:8px;z-index:2}
+.hero .hdots button{width:9px;height:9px;padding:0;border-radius:50%;border:1px solid var(--border2);background:#fbf7f1cc;cursor:pointer;transition:width .25s,background .25s}
+.hero .hdots button[aria-selected="true"]{width:24px;border-radius:5px;background:var(--accent);border-color:var(--accent)}
+.hero .hdots button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .score{color:var(--green);font-weight:700}
 .score.none{color:var(--mut);font-weight:400}
 
@@ -620,22 +626,60 @@ function renderFlat(list){
 }
 function goPage(p){ const pages = Math.ceil(filtered().length / perPage()); if(p<0 || p>=pages) return; page = p; render(true); scrollTo({top: $("#main").offsetTop - 70, behavior:"smooth"}) }
 
+// Hero: rotates through shows with recent activity (downloaded or aired in the last 2 weeks),
+// falling back to the most recently active ones. Pauses on hover and while the window is hidden.
+const HERO_MS = 12000, HERO_MAX = 8;
+let heroIds = [], heroCur = null, heroTimer = null, heroHover = false;
+function heroActivity(s){ return Math.max(s.last_download_at||0, s.last_aired_at||0) }
+function heroPool(){
+  const pool = S.shows.filter(s => s.poster)
+    .sort((a,b) => heroActivity(b)-heroActivity(a) || (b.score||0)-(a.score||0));
+  const recent = pool.filter(s => now() - heroActivity(s) < 14*DAY);
+  return (recent.length >= 2 ? recent : pool).slice(0, HERO_MAX);
+}
 function renderHero(){
   const h = $("#hero");
-  const pool = S.shows.filter(s => s.poster);
-  if(!pool.length){ h.hidden = true; return }
-  const f = pool.slice().sort((a,b) => (b.last_download_at||0)-(a.last_download_at||0) || (b.score||0)-(a.score||0))[0];
+  const pool = heroPool();
+  if(!pool.length){ h.hidden = true; clearInterval(heroTimer); heroTimer = null; return }
+  heroIds = pool.map(s => s.id);
+  if(!heroIds.includes(heroCur)) heroCur = heroIds[0];
   h.hidden = false;
+  if(!h.dataset.wired){
+    h.dataset.wired = 1;
+    h.addEventListener("mouseenter", () => heroHover = true);
+    h.addEventListener("mouseleave", () => heroHover = false);
+  }
+  clearInterval(heroTimer);
+  heroTimer = heroIds.length > 1 ? setInterval(() => { if(!heroHover && !document.hidden) heroGo(1) }, HERO_MS) : null;
+  heroPaint();
+}
+function heroGo(step, id){
+  const i = heroIds.indexOf(heroCur);
+  heroCur = id || heroIds[(i + step + heroIds.length) % heroIds.length];
+  const h = $("#hero");
+  h.classList.add("fading");
+  setTimeout(() => { heroPaint(); h.classList.remove("fading") }, 350);
+}
+function heroPaint(){
+  const h = $("#hero");
+  const f = S.shows.find(s => s.id === heroCur);
+  if(!f) return;
+  const kick = f.last_download_at && now() - f.last_download_at < 14*DAY ? "Latest episode · "+ago(f.last_download_at)
+    : f.last_aired_at && now() - f.last_aired_at < 14*DAY ? "New episode · aired "+fmtDate(f.last_aired_at) : "Tracking";
+  const dots = heroIds.length > 1 ? `<div class="hdots" role="tablist" aria-label="Featured shows">${heroIds.map(id => {
+    const s = S.shows.find(x => x.id === id);
+    return `<button role="tab" aria-selected="${id===heroCur}" aria-label="${esc(s.title_english||s.title)}" title="${esc(s.title_english||s.title)}" data-hero="${id}"></button>` }).join("")}</div>` : "";
   const bg = f.banner ? `<div class="bgimg" style="background-image:url('${esc(f.banner)}')"></div>` : `<div class="bgimg blur" style="background-image:url('${esc(f.poster)}')"></div>`;
   h.innerHTML = `${bg}<div class="shade"></div>
-    <div class="poster" style="background-image:url('${esc(f.poster)}')"></div>
-    <div class="info"><div class="kicker">${f.last_download_at ? "Latest episode · "+ago(f.last_download_at) : "Tracking"}</div>
+    <div class="poster" style="background-image:url('${esc(f.poster)}')"></div>${dots}
+    <div class="info"><div class="kicker">${kick}</div>
       <h1>${esc(f.title_english || f.title)}</h1>
       <div class="meta"><span class="score ${f.score?"":"none"}">${f.score?"★ "+f.score.toFixed(2):"No score"}</span><span>${esc(seasonLabel(f))}</span><span>Episode ${epOf(f, f.last_episode)}${f.total_episodes?" of "+f.total_episodes:""}</span>${airedTs(f)?`<span>${esc(airedText(f))}</span>`:""}<span>${esc(f.group||"Any group")}</span></div>
       <p>${esc(f.synopsis||"")}</p>
       <div class="actions">${f.can_watch ? `<button class="btn red big" id="heroWatch">${PLAY} Watch ep ${epOf(f, f.last_episode||1)}</button>` : ""}<button class="btn big" id="heroInfo">ⓘ More info</button></div></div>`;
   if($("#heroWatch")) $("#heroWatch").onclick = () => watch(f.id, f.last_episode||1);
   $("#heroInfo").onclick = () => openShow(f.id);
+  h.querySelectorAll("[data-hero]").forEach(b => b.onclick = () => { if(b.dataset.hero !== heroCur) heroGo(0, b.dataset.hero) });
 }
 function renderStatus(){
   const st = S.status, el = $("#status");
