@@ -1440,8 +1440,10 @@ async function renderStreamSettings(reload){
   if(reload || !svData){ svData = await loadSvcInfo();
     if(!svData){ box.innerHTML = `<div class="hint">Couldn't load AniList's list of services.</div>`; return } }
   const on = draft.settings.streaming_services = draft.settings.streaming_services || [];
-  const all = svData.services.slice().sort((a, b) => (b.count - a.count) || a.site.localeCompare(b.site));
-  const mine = all.filter(x => x.count), list = svMine ? mine : all;
+  // switched-on services first, then the rest; each group A–Z (ignoring case, so "iQ" sits with the I's)
+  const all = svData.services.slice().sort((a, b) => (on.includes(b.site) - on.includes(a.site))
+    || a.site.localeCompare(b.site, undefined, {sensitivity: "base"}));
+  const mine = all.filter(x => x.count || on.includes(x.site)), list = svMine ? mine : all;
   box.innerHTML = `<div class="svchips">
       <button type="button" class="rchip" id="sv_mine" aria-pressed="${svMine}">On shows in my list · ${mine.length}</button>
       <button type="button" class="rchip" id="sv_all" aria-pressed="${!svMine}">All AniList services · ${all.length}</button>
