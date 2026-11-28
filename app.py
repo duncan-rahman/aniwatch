@@ -28,7 +28,6 @@ import urllib.request
 import uuid
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -55,7 +54,43 @@ DRY_RUN = "--dry-run" in sys.argv  # find releases but never open them (testing)
 
 log = logging.getLogger("anime_watcher")
 log.setLevel(logging.INFO)
-_fh = RotatingFileHandler(LOG_PATH, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+
+
+class AppendFileHandler(logging.Handler):
+    """Opens the log, appends one line and closes it again for every record, rotating at max_bytes.
+    A long-lived handle (RotatingFileHandler) stopped writing in the windowed exe and never recovered;
+    this way a failed write affects only that line. Volume is tiny, so the reopen costs nothing."""
+
+    def __init__(self, path: Path, max_bytes: int = 1_000_000, backups: int = 3):
+        super().__init__()
+        self.path, self.max_bytes, self.backups = Path(path), max_bytes, backups
+
+    def _rotate(self) -> None:
+        # move the live file aside first: if something has it open (e.g. an editor) that fails and
+        # nothing else is touched, so backups are never lost; we just keep appending and retry later
+        tmp = self.path.with_name(self.path.name + ".rotating")
+        os.replace(self.path, tmp)
+        for i in range(self.backups - 1, 0, -1):
+            src, dst = self.path.with_name(f"{self.path.name}.{i}"), self.path.with_name(f"{self.path.name}.{i + 1}")
+            if src.exists():
+                os.replace(src, dst)
+        os.replace(tmp, self.path.with_name(f"{self.path.name}.1"))
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            line = self.format(record) + "\n"
+            try:
+                if self.path.stat().st_size + len(line) > self.max_bytes:
+                    self._rotate()
+            except OSError:
+                pass  # no file yet, or another process has it open: just append
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(line)
+        except Exception:
+            self.handleError(record)
+
+
+_fh = AppendFileHandler(LOG_PATH)
 _fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
 log.addHandler(_fh)
 if sys.stdout is not None:
