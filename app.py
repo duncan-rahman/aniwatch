@@ -2359,6 +2359,17 @@ def make_icon_image(size: int = 64):
     return img
 
 
+def _dir_size(path: Path) -> int:
+    total = 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return total
+
+
 def already_running() -> bool:
     """Single instance: if another copy is running, ask it to show its window."""
     ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\AnimeWatcherSingleInstance")
@@ -2435,6 +2446,25 @@ def main() -> int:
         r = window.create_file_dialog(webview.FileDialog.FOLDER)
         return (r[0] if isinstance(r, (list, tuple)) else r) if r else None
 
+    def clear_web_cache(reason: str):
+        """Empty the embedded browser's disk cache (streaming sites fill it with video). Cookies, sign-ins
+        and site settings are kept. All windows share one WebView2 profile, so the main window can do it."""
+        try:
+            from System import Action, Enum
+            from Microsoft.Web.WebView2.Core import CoreWebView2BrowsingDataKinds as Kinds
+            before = _dir_size(DATA_DIR / "webview")
+            kinds = Enum.ToObject(Kinds, int(Kinds.DiskCache) | int(Kinds.CacheStorage))
+            form = window.native
+            form.Invoke(Action(lambda: form.browser.webview.CoreWebView2.Profile.ClearBrowsingDataAsync(kinds)))
+            def report():
+                time.sleep(5)
+                freed = before - _dir_size(DATA_DIR / "webview")
+                if freed > 1_000_000:
+                    log.info(f"Cleared browser cache ({reason}): freed {freed / 1e6:.0f} MB")
+            threading.Thread(target=report, daemon=True).start()
+        except Exception as e:
+            log.warning(f"Couldn't clear browser cache: {e}")
+
     def open_watch(show_id, ep):
         """Open (or reuse) the watch window for a show / episode."""
         sess = next(iter(WATCH_SESSIONS.values()), None)
@@ -2460,7 +2490,10 @@ def main() -> int:
                 log.debug(f"overlay inject failed: {e}")
 
         win.events.loaded += inject
-        win.events.closed += lambda *_: WATCH_SESSIONS.pop(id(win), None)
+        def on_watch_closed(*_):
+            WATCH_SESSIONS.pop(id(win), None)
+            clear_web_cache("watch window closed")
+        win.events.closed += on_watch_closed
 
     UI_HOOKS.update(show_window=show_window, pick_file=pick_file, pick_exe=pick_exe, pick_folder=pick_folder,
                     open_watch=open_watch)
@@ -2472,6 +2505,9 @@ def main() -> int:
         return True
 
     window.events.closing += on_closing
+    # also on startup, in case the app was quit (or crashed) while the watch window was open
+    window.events.loaded += lambda *_: None if quitting.get("cleared") else (
+        quitting.update(cleared=True), clear_web_cache("startup"))
 
     def do_quit(icon=None, item=None):
         quitting["v"] = True
