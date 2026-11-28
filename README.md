@@ -4,6 +4,15 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 
 ![Home: a rotating banner of recent episodes above your list shown as DVD cases](docs/screenshots/home.jpg)
 
+## What's new in 1.1
+
+- **Official streaming services.** Switch on any of the 36 streaming services AniList knows (Crunchyroll, Netflix, HIDIVE, Prime Video and more) in **Settings → Streaming services**. Shows get a button for each service AniList lists them on, and episodes with their own link get it in their play menu. Sign in once in the watch window; Settings shows whether you're signed in.
+- **Netflix quality.** In the watch window, **Quality** shows your profile's data usage (Auto, Low, Medium, High) and changes it there and then. The episode reloads at the same moment behind a black panel, so the new quality takes effect without closing the window. **Show stream stats** opens Netflix's resolution and bitrate overlay.
+- **New play menu.** Click an episode for **Play from PC** (when it's downloaded), **Play from AniStream**, your streaming services (straight to it if there's only one, otherwise a **Play from…** list), and **Show in folder**. Services show their own logo.
+- **Finding releases.** When **Test search** finds nothing from your release groups, **Other groups & season packs…** lists the groups that do release the show (**Use this group** sets it up) and season packs (**Download pack**). That's common for Netflix shows and finished series. A downloaded pack is recorded in the show's Downloads and moves its current episode on.
+- **Better library matching.** Files like `[Group] Show - S01E01v2 [1080p].mkv` and season pack folders are matched to the right season, and episode files found on your PC now appear in the show's Downloads list with a Play button.
+- **Fixes.** The log file is written line by line so it can be read while the app runs, the watch window's browser cache is cleared when it closes, and the exe carries its name and version in its file properties.
+
 ## Features
 
 - **Track shows** by pasting an AniList or MyAnimeList link. Details, covers and airing dates come from AniList.
@@ -12,7 +21,9 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 - **Gallery.** Your list is shown as DVD-style cases in rows by season, under a swipeable banner of recent episodes. Each show has a details view with a full episode list. Episode names and stills are off by default to avoid spoilers.
 - **Library folders.** Point it at your download folder and it matches episode files to your shows, marks them **On PC**, and plays them in your normal video player.
 - **Watch window.** It opens an episode in a built-in player window with ad and pop-up blocking, real fullscreen, and next/previous episode controls.
-- **Official streaming services.** Switch on any of AniList's streaming services (Crunchyroll, Netflix, and so on). Shows get a button for each one that AniList lists them on, and episodes with their own link (mostly Crunchyroll) get it in their play menu. You sign in once in the watch window; the app never sees your password. On Netflix, a **Quality** button shows stream stats and opens your profile's playback settings.
+- **Official streaming services.** Switch on any of AniList's streaming services (Crunchyroll, Netflix, and so on). Shows get a button for each one that AniList lists them on, and episodes with their own link (mostly Crunchyroll) get it in their play menu. You sign in once in the watch window; the app never sees your password. On Netflix, **Quality** sets your profile's data usage and reloads the episode at the same moment, and shows stream stats.
+- **Play menu.** Each episode plays from your PC, from the watch site, or from a streaming service, from one menu.
+- **Finding releases.** If your release groups don't put out a show, **Test search** suggests the groups that do, and season packs.
 - **Recommendations.** It shows the top-rated shows by season and genre that you aren't tracking yet.
 - **Release numbering.** Some torrents keep counting across seasons (e.g. episode 57 is season 3, episode 9). It works out the offset automatically, and when releases run past the end of a season it moves the show to the next season on AniList.
 
@@ -41,7 +52,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 This produces a single self-contained `AnimeWatcher.exe` in the project folder.
 
-Pushing a tag like `v1.2` builds the exe on GitHub Actions and attaches it to a release.
+Pushing a tag like `v1.2` builds the exe on GitHub Actions and attaches it to a release. The tag has to match `APP_VERSION` in `app.py` (`v1.2` or `v1.2.0` for `1.2.0`), which is also stamped into the exe's file properties.
 
 ## Settings
 
@@ -53,8 +64,8 @@ Open **Settings** with the ⚙ button at the top right. Changes take effect when
 |---|---|---|
 | **Open torrents with** | Which app gets new episodes: the Windows default for `.torrent` files, a specific torrent client (**Browse for an app…**), or **Don't download** to only track, notify and link to watch. You also choose between a **.torrent file** and a **magnet link**. | Windows default, .torrent file |
 | **Watch links** | URL templates for the **Watch** buttons, for a single episode and for the whole show. Placeholders: `{title}` `{english}` `{slug}` `{mal_id}` `{anilist_id}` `{episode}`. Leave the episode template empty to hide the Watch buttons. Links open in the app's watch window, which can block ads, pop-ups and redirects, or in your browser. | App window, ad blocking on |
-| **Streaming services** | AniList's streaming services, each with a switch, sorted by how many of your shows they cover. Switched-on services appear on show pages. **Sign in** opens the service's own login page in the watch window, and **Sign out** removes its cookies from the app. Ad blocking is off for these services. | All off |
-| **Library folders** | Folders to scan for episodes you've already downloaded. Files named like `[Group] Show - 07 (1080p).mkv` or `Show S01E07.mkv` are matched to your shows. They're rescanned every 5 minutes, or straight away with **Rescan**. | None |
+| **Streaming services** | AniList's streaming services, each with a switch: switched-on ones first, then A–Z. **On shows in my list** narrows it to services that cover your shows, with a count for each. Switched-on services appear on show pages and in each episode's play menu. **Sign in** opens the service's own login page in the watch window; once you're signed in, the button changes to **Sign out**, which removes its cookies from the app. Ad blocking is off for these services. | All off |
+| **Library folders** | Folders to scan for episodes you've already downloaded. Files named like `[Group] Show - 07 (1080p).mkv`, `Show S01E07.mkv` or `[Group] Show - S02E07v2.mkv` are matched to your shows, by season, including files inside season pack folders. They're rescanned every 5 minutes, or straight away with **Rescan**. | None |
 | **Episode names** | An optional [TMDB](https://www.themoviedb.org/settings/api) API key or read access token, used for episode names and stills when AniList has none. See below. | Empty |
 | **Torrent sites** | Where to look for releases. **Nyaa-style** works with nyaa.si and its mirrors. **RSS template** takes any RSS URL with `{query}` where the search text goes. Sites can be turned on and off. | nyaa.si, English-translated anime |
 | **Release groups** | Your preferred subtitle groups, in priority order. A show set to **Any** group gets each episode from the first group on this list that has released it. | Empty |
@@ -63,11 +74,26 @@ Open **Settings** with the ⚙ button at the top right. Changes take effect when
 | **App** | Start with Windows, start minimized to the tray, keep running in the tray when the window is closed, and notifications for new episodes. | Keep in tray and notifications on |
 | **Data** | Import a `config.json` from the older script version, or open the data folder. | |
 
+### Playing an episode
+
+Click an episode in a show's details for its play menu:
+
+- **Play from PC** opens the downloaded file in your normal video player (shown when it's in a library folder)
+- **Play from AniStream** (or whichever site your watch links use) opens it in the watch window
+- **Play from Crunchyroll**, **Netflix** etc. for each switched-on service that has the show. With one service it goes straight there; with several, **Play from…** lists them. If a service has no link for that episode, its show page opens.
+- **Show in folder**
+
+Services that only link the whole show (Netflix, for example) also get a button at the top of the show's page.
+
+### Watching on Netflix
+
+Sign in once from **Settings → Streaming services** or in the watch window. While an episode plays, **Quality** in the toolbar shows your Netflix profile's data usage: **Auto**, **Low**, **Medium** or **High**, the same choices as Netflix's own playback settings. Changing it saves it to your profile and reloads the episode where you were. **Show stream stats** opens Netflix's overlay with the playing resolution and bitrate.
+
 ### Per-show options
 
 Click a show and open **About & tracking** to change these for that show only:
 
-- the search title as it appears in release names, with **Test search** to check it
+- the search title as it appears in release names, with **Test search** to check it. If nothing turns up, **Other groups & season packs…** lists the groups that release the show and any season packs.
 - the release group, or **Any**
 - the current episode and the AniList or MyAnimeList link
 - the watch episode offset for releases that count across seasons
@@ -76,7 +102,7 @@ Click a show and open **About & tracking** to change these for that show only:
 
 ## Data
 
-Your list, settings, posters and log are kept in `%APPDATA%\AnimeWatcher`, never in the project folder. Back it up by copying that folder.
+Your list, settings, posters and log are kept in `%APPDATA%\AnimeWatcher`, never in the project folder. Back it up by copying that folder. The log (`anime_watcher.log`) can be opened while the app runs. Streaming sign-ins are kept in the watch window's browser storage in the same folder; **Sign out** in Settings removes them.
 
 ## Optional: episode names from TMDB
 
