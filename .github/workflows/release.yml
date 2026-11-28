@@ -63,9 +63,7 @@ jobs:
 
           Your list and settings are stored in ``%APPDATA%\AnimeWatcher``.
 
-          Windows SmartScreen may warn on first run. Choose *More info → Run anyway*.
-
-          **Code signing policy:** see [CODE_SIGNING_POLICY.md](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md).
+          Windows SmartScreen may warn on first run because the exe isn't code-signed. Choose *More info → Run anyway*.
           "@
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
