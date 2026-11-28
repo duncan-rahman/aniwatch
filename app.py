@@ -1021,7 +1021,8 @@ def can_watch(show: dict) -> bool:
 STREAM_SOURCES: dict = {"at": 0, "list": []}
 _stream_lock = threading.Lock()
 # login page, the address its cookies belong to, and a cookie that only exists while signed in (None: no reliable
-# one; Netflix sets its cookies before sign-in finishes, and its session must never be used outside the browser).
+# one; Netflix sets its cookies before sign-in finishes, and its session must never be used outside the browser, so
+# instead the watch window reports what Netflix's own page says about the account - see WatchApi.report_account).
 SERVICE_AUTH = {
     "Netflix": ("https://www.netflix.com/login", ["https://www.netflix.com", "https://netflix.com"], None),
     "Crunchyroll": ("https://www.crunchyroll.com/login", ["https://www.crunchyroll.com", "https://sso.crunchyroll.com"], "etp_rt"),
@@ -2283,7 +2284,7 @@ class Api(BaseHTTPRequestHandler):
             known = {x["site"] for x in srcs}
             extra = [{"site": k, "icon": "", "color": "#6f6458"} for k in counts if k not in known]
             return {"services": [{**x, "count": counts.get(x["site"], 0), "episodes": x["site"] in eps,
-                                  "status": bool((SERVICE_AUTH.get(x["site"]) or (0, 0, None))[2])} for x in srcs + extra],
+                                  "status": x["site"] in SERVICE_AUTH} for x in srcs + extra],
                     "pending": sum(1 for sh in STORE.shows() if sh.get("anilist_id") and not sh.get("stream_links"))}
 
         if path == "/api/stream_links":
@@ -2321,7 +2322,9 @@ class Api(BaseHTTPRequestHandler):
             if "cookies" not in UI_HOOKS:
                 raise ApiError("only available in the app window")
             if path == "/api/stream_status":
-                return {k: UI_HOOKS["cookies"]("status", k) for k in (b.get("sites") or []) if k in SERVICE_AUTH}
+                seen = STORE.data.get("stream_signed") or {}
+                return {k: (seen.get(k, False) if SERVICE_AUTH[k][2] is None else UI_HOOKS["cookies"]("status", k))
+                        for k in (b.get("sites") or []) if k in SERVICE_AUTH}
             try:
                 home = service_home(site)
             except ValueError as e:
@@ -2330,6 +2333,9 @@ class Api(BaseHTTPRequestHandler):
                 UI_HOOKS["open_watch"](None, None, direct=home, service=site)
                 return {"ok": True}
             n = UI_HOOKS["cookies"]("signout", site)
+            with STORE.lock:
+                STORE.data.setdefault("stream_signed", {})[site] = False
+                STORE.save()
             activity(f"Signed out of {site} in the watch window ({n} cookies removed)")
             return {"ok": True, "removed": n}
 
@@ -2687,26 +2693,42 @@ class WatchApi:
         return True
 
     def player_keys(self, letter):
-        """Press Ctrl+Alt+Shift+D for real: Netflix's stream stats ignore keyboard events made up by page
-        scripts. The watch window is in front (its toolbar was just clicked). (Ctrl+Alt+Shift+S, the old
-        bitrate menu, no longer does anything as of Nov 2026.)"""
+        """Press Ctrl+Alt+Shift+D for Netflix's stream stats. Page scripts can't fake it (Netflix ignores made-up
+        key events), so it's sent through WebView2's DevTools input, which reaches this window only. (The old
+        Ctrl+Alt+Shift+S bitrate menu no longer does anything as of Nov 2026.)"""
         letter = str(letter or "").upper()
-        if letter != "D" or self._s.service != "Netflix":
+        if letter != "D" or self._s.service != "Netflix" or "devtools" not in UI_HOOKS:
             return False
-        import ctypes
-        user32 = ctypes.windll.user32
-        mods = (0x11, 0x12, 0x10)  # ctrl, alt, shift
-
-        def press():
-            time.sleep(0.3)
-            for k in mods:
-                user32.keybd_event(k, 0, 0, 0)
-            user32.keybd_event(ord(letter), 0, 0, 0)
-            user32.keybd_event(ord(letter), 0, 2, 0)
-            for k in reversed(mods):
-                user32.keybd_event(k, 0, 2, 0)
-        threading.Thread(target=press, daemon=True).start()
+        win, dev = self._s.window, UI_HOOKS["devtools"]
+        mods = 1 | 2 | 8  # alt, ctrl, shift
+        for t in ("rawKeyDown", "keyUp"):
+            dev(win, "Input.dispatchKeyEvent", {"type": t, "modifiers": mods, "key": letter, "code": "Key" + letter,
+                                                 "windowsVirtualKeyCode": ord(letter), "nativeVirtualKeyCode": ord(letter)})
         return True
+
+    def report_account(self, signed):
+        """The watch page saw whether Netflix shows a signed-in member (read inside the browser, nothing sent out)."""
+        site = self._s.service
+        if site not in SERVICE_AUTH or SERVICE_AUTH[site][2] is not None:
+            return False
+        with STORE.lock:
+            seen = STORE.data.setdefault("stream_signed", {})
+            if seen.get(site) != bool(signed):
+                seen[site] = bool(signed)
+                STORE.save()
+                log.info(f"{site}: {'signed in' if signed else 'signed out'} in the watch window")
+        return True
+
+    def netflix_data_usage(self, guid, want=None):
+        """Read (and with want, change) the watching profile's "data usage per screen" on Netflix's own settings
+        page, in a hidden window of the same browser profile."""
+        if self._s.service != "Netflix" or "netflix_pref" not in UI_HOOKS:
+            return {"error": "Not available here"}
+        try:
+            return UI_HOOKS["netflix_pref"](str(guid or ""), want)
+        except Exception as e:
+            log.warning(f"Netflix data usage: {e}")
+            return {"error": str(e) or "Couldn't reach Netflix's settings"}
 
     def go(self, url):
         """Navigate within the service's own site (e.g. Netflix's playback settings)."""
@@ -3027,8 +3049,99 @@ def main() -> int:
             return sorted(f"{n}@{d}" for n, d, _ in keys)
         return len(keys)
 
+    # Netflix's "data usage per screen" options, by the value its playback settings page gives each radio button
+    DATA_USAGE = {"Auto": "DEFAULT", "Low": "ECONOMY_STREAMS", "Medium": "NO_HD_STREAMS", "High": "HD_STREAMS"}
+    nf_lock = threading.Lock()
+    NF_READ_JS = r"""(() => { const r = document.querySelector('input[name=stream-quality]:checked');
+        const any = document.querySelectorAll('input[name=stream-quality]').length;
+        return JSON.stringify({value: r ? r.value : null, ready: any >= 4, login: /\/login(\/|$)/.test(location.pathname)}) })()"""
+    # centre of an element, scrolled into view (viewport coordinates)
+    NF_RECT_JS = r"""(() => { const el = %s; if (!el) return 'null'; el.scrollIntoView({block: 'center'});
+        const r = el.getBoundingClientRect(); return JSON.stringify({x: r.left + r.width / 2, y: r.top + r.height / 2}) })()"""
+    NF_SAVE_EL = r"""[...document.querySelectorAll('button')].find(b => /^\s*save( settings)?\s*$/i.test(b.innerText || '') && !b.disabled)"""
+
+    def devtools(win, method, params):
+        """Call a WebView2 DevTools Protocol method on a window (on its UI thread) and wait for it."""
+        from System import Action
+        form, box = win.native, {}
+        form.Invoke(Action(lambda: box.update(t=form.browser.webview.CoreWebView2.CallDevToolsProtocolMethodAsync(
+            method, json.dumps(params)))))
+        end = time.time() + 5
+        while not box["t"].IsCompleted and time.time() < end:
+            time.sleep(0.03)
+
+    def real_click(win, el_js):
+        """Netflix ignores clicks made by page scripts, so press the mouse for real: DevTools input events are
+        trusted, and they go to this window only (nothing else on screen is touched)."""
+        pos = json.loads(win.evaluate_js(NF_RECT_JS % el_js) or "null")
+        if not pos:
+            return False
+        time.sleep(0.3)
+        x, y = pos["x"], pos["y"]
+        devtools(win, "Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+        devtools(win, "Input.dispatchMouseEvent", {"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1})
+        devtools(win, "Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1})
+        return True
+
+    def netflix_pref(guid, want=None):
+        """Netflix forbids showing its pages in a frame, so its playback settings page is opened in a hidden window
+        (same WebView2 profile, so the same sign-in): read the checked option, click another and Save, read it back."""
+        if not re.fullmatch(r"[A-Z0-9]{10,40}", guid):
+            raise ValueError("Netflix hasn't said which profile is watching yet")
+        if want is not None and want not in DATA_USAGE:
+            raise ValueError("unknown option")
+        url = f"https://www.netflix.com/settings/playback/{guid}"
+        names = {v: k for k, v in DATA_USAGE.items()}
+
+        def read(w, timeout=25):
+            end = time.time() + timeout
+            while time.time() < end:
+                try:
+                    r = json.loads(w.evaluate_js(NF_READ_JS) or "{}")
+                except Exception:
+                    r = {}
+                if r.get("login"):
+                    raise ValueError("Netflix asked to sign in again")
+                if r.get("ready"):
+                    return names.get(r.get("value"))
+                time.sleep(0.5)
+            raise TimeoutError("Couldn't read Netflix's playback settings")
+
+        def hidden_page(fn, clicks=False):
+            # reading works in a hidden window; clicking needs a laid-out page, so that window is shown far
+            # off-screen and without taking focus for the few seconds it's open
+            opts = dict(x=-32000, y=-32000, focus=False) if clicks else dict(hidden=True)
+            w = webview.create_window("Netflix playback settings", url, width=1000, height=900, **opts)
+            try:
+                return fn(w)
+            finally:
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+
+        def change(w):
+            cur = read(w)
+            if want is None or want == cur:
+                return cur
+            if not real_click(w, f"document.querySelector('input[name=stream-quality][value={DATA_USAGE[want]}]')"):
+                raise ValueError("Couldn't find that option on Netflix's page")
+            time.sleep(2.5)  # the page saves the option itself; a Save button, if there is one, doesn't hurt
+            real_click(w, NF_SAVE_EL)
+            time.sleep(1.5)
+            return None
+
+        with nf_lock:
+            cur = hidden_page(read) if want is None else hidden_page(change, clicks=True)
+            if cur is not None:
+                return {"value": cur}
+            now = hidden_page(read)  # read it back from a fresh copy of the page
+            if now == want:
+                log.info(f"Netflix data usage per screen set to {want}")
+            return {"value": now, "ok": now == want}
+
     UI_HOOKS.update(show_window=show_window, pick_file=pick_file, pick_exe=pick_exe, pick_folder=pick_folder,
-                    open_watch=open_watch, cookies=cookies)
+                    open_watch=open_watch, cookies=cookies, netflix_pref=netflix_pref, devtools=devtools)
 
     def on_closing():
         if not quitting["v"] and STORE.settings.get("close_to_tray", True):

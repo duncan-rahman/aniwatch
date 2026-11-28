@@ -46,6 +46,15 @@
     .qpop.open{display:block}
     .qpop button{width:100%;box-sizing:border-box;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;min-height:0}
     .qpop small{color:#6f6458;font-size:12px}
+    .du{border:0;margin:0 0 6px;padding:6px 10px 8px;border-bottom:1px solid #e2d8ca}
+    .du legend{font-weight:700;padding:0;margin-bottom:4px}
+    .du label{display:flex;align-items:flex-start;gap:8px;padding:5px 0;cursor:pointer}
+    .du input{margin:2px 0 0;accent-color:#b04a2e}
+    .du label span{display:flex;flex-direction:column}
+    .du .st{font-size:12px;color:#6f6458;margin-top:4px;min-height:16px}
+    .du .st.err{color:#9a3a24}
+    .du[aria-busy=true] label{opacity:.55;pointer-events:none}
+    .qpop .lnk{font-size:12px;color:#6f6458;padding:6px 10px;flex-direction:row}
     .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#2f2924ee;color:#fff;padding:10px 16px;
       border-radius:6px;font:14px "Segoe UI",system-ui,sans-serif;opacity:0;transition:opacity .2s;pointer-events:none}
     .toast.show{opacity:1}
@@ -70,9 +79,17 @@
     <label><input type="checkbox" id="ab"> Block ads on watch pages</label>
     <div style="font-size:12px;color:#6f6458;margin-top:6px">If a video won't load, turn this off (the page reloads).</div>
   </div>
-  <div class="qpop" id="qpop" role="menu" aria-label="Netflix video quality">
-    <button data-a="q-stats" role="menuitem"><b>Show stream stats</b><small>The resolution and bitrate you're getting (Ctrl+Alt+Shift+D)</small></button>
-    <button data-a="q-settings" role="menuitem"><b>Playback settings…</b><small>Your profile's data usage per screen: Auto, Low, Medium or High (applies on all your devices)</small></button>
+  <div class="qpop" id="qpop" aria-label="Netflix video quality">
+    <fieldset class="du" id="du" aria-busy="true">
+      <legend>Data usage per screen</legend>
+      <label><input type="radio" name="du" value="Auto"><span>Auto<small>Netflix picks, based on your connection</small></span></label>
+      <label><input type="radio" name="du" value="Low"><span>Low<small>Basic quality, up to 0.3 GB per hour</small></span></label>
+      <label><input type="radio" name="du" value="Medium"><span>Medium<small>Standard quality, up to 0.7 GB per hour</small></span></label>
+      <label><input type="radio" name="du" value="High"><span>High<small>Best quality, up to 3 GB per hour (HD)</small></span></label>
+      <div class="st" id="dust" role="status"></div>
+    </fieldset>
+    <button data-a="q-stats"><b>Show stream stats</b><small>The resolution and bitrate you're getting (Ctrl+Alt+Shift+D)</small></button>
+    <button data-a="q-settings" class="lnk">Open Netflix's playback settings page ↗</button>
   </div>
   <div class="toast" id="toast"></div>`;
   (document.body || document.documentElement).appendChild(host);
@@ -112,7 +129,56 @@
     $('prev').hidden = $('next').hidden = $('sh').hidden = svc;
     $('q').hidden = !(st.service === 'Netflix' && /(^|\.)netflix\.com$/.test(location.hostname));
   }
-  async function refresh() { if (api) { try { st = await api.state(); render(); } catch (e) {} } }
+  // ---- Netflix "data usage per screen" ----
+  // Read and changed by the app on Netflix's own playback settings page, in a hidden window of the same browser
+  // (Netflix won't show its pages inside a frame). The setting belongs to the profile, so it applies on all its
+  // devices, and Netflix uses it for the next video it starts.
+  const DU = ['Auto', 'Low', 'Medium', 'High'];
+  let duBusy = false;
+  function profileGuid() {
+    try { const g = String(window.netflix.reactContext.models.userInfo.data.guid || ''); return /^[A-Z0-9]{10,40}$/.test(g) ? g : ''; }
+    catch (e) { return ''; }
+  }
+  function duShow(cur, msg, err) {
+    for (const r of root.querySelectorAll('#du input')) r.checked = r.value === cur;
+    $('dust').textContent = msg || ''; $('dust').classList.toggle('err', !!err);
+  }
+  async function readDataUsage() {
+    if (duBusy) return;
+    duBusy = true; $('du').setAttribute('aria-busy', 'true'); duShow(null, 'Reading your Netflix setting…');
+    try {
+      const r = await api.netflix_data_usage(profileGuid(), null);
+      if (r.error) duShow(null, r.error, true);
+      else duShow(r.value, r.value ? '' : 'No option is selected on Netflix');
+    } catch (e) { duShow(null, "Couldn't reach Netflix's settings", true); }
+    finally { duBusy = false; $('du').setAttribute('aria-busy', 'false'); }
+  }
+  async function setDataUsage(want) {
+    if (duBusy) return;
+    duBusy = true; $('du').setAttribute('aria-busy', 'true'); $('dust').textContent = 'Saving…'; $('dust').classList.remove('err');
+    try {
+      const r = await api.netflix_data_usage(profileGuid(), want);
+      if (r.error) duShow(null, r.error, true);
+      else if (r.ok || r.value === want) duShow(r.value, 'Saved to your profile. Netflix uses it from the next video it starts.');
+      else duShow(r.value, "Netflix didn't keep the change. Use its playback settings page instead.", true);
+    } catch (e) { $('dust').textContent = "Couldn't reach Netflix's settings"; $('dust').classList.add('err'); }
+    finally { duBusy = false; $('du').setAttribute('aria-busy', 'false'); }
+  }
+  root.getElementById('du').addEventListener('change', (e) => { if (e.target.name === 'du') setDataUsage(e.target.value); });
+
+  // Netflix: tell the app whether its page shows a signed-in member, so Settings can say so
+  let lastAcct = null;
+  function checkAccount() {
+    if (!st || st.service !== 'Netflix' || !/(^|\.)netflix\.com$/.test(location.hostname)) return;
+    let signed = null;
+    try {
+      const d = window.netflix && window.netflix.reactContext && window.netflix.reactContext.models.userInfo.data;
+      if (d) signed = !!(d.guid && d.membershipStatus !== 'ANONYMOUS');
+    } catch (e) {}
+    if (signed === null && /\/login(\/|$)/.test(location.pathname)) signed = false;
+    if (signed !== null && signed !== lastAcct) { lastAcct = signed; api.report_account(signed); }
+  }
+  async function refresh() { if (api) { try { st = await api.state(); render(); checkAccount(); } catch (e) {} } }
 
   // ---- video helpers (top document + same-origin iframes) ----
   function docs() {
@@ -156,25 +222,44 @@
       const p = $('pop'); p.classList.toggle('open'); $('sh').setAttribute('aria-expanded', p.classList.contains('open'));
     } else if (a === 'pin') { st.pinned = await api.toggle_pin(); render(); toast(st.pinned ? 'Window kept on top' : 'Window no longer on top'); }
     else if (a === 'browser') api.open_in_browser();
-    else if (a === 'quality') { const p = $('qpop'); p.classList.toggle('open'); $('q').setAttribute('aria-expanded', p.classList.contains('open')); }
+    else if (a === 'quality') { const p = $('qpop'); p.classList.toggle('open'); $('q').setAttribute('aria-expanded', p.classList.contains('open'));
+      if (p.classList.contains('open')) readDataUsage(); }
     else if (a === 'q-stats') {
       $('qpop').classList.remove('open'); $('q').setAttribute('aria-expanded', 'false');
       if (!findVideo()) { toast('Start playing an episode first'); return; }
       // give the page focus so the key press reaches Netflix's player, then press the keys for real
       try { window.focus(); (document.activeElement && document.activeElement.blur) && document.activeElement.blur(); } catch (e) {}
       if (!(await api.player_keys('D'))) toast('Not available here');
-      else toast('Press Ctrl+Alt+Shift+D again to hide the stats');
+      else toast('Choose Show stream stats again (or press Ctrl+Alt+Shift+D) to hide them');
     } else if (a === 'q-settings') {
       $('qpop').classList.remove('open');
       // straight to this profile's playback page when Netflix tells us which profile is watching
-      let guid = '';
-      try { guid = String(window.netflix.reactContext.models.userInfo.data.guid || ''); } catch (e) {}
-      if (/^[A-Z0-9]{10,40}$/.test(guid)) api.go('https://www.netflix.com/settings/playback/' + guid);
+      const guid = profileGuid();
+      if (guid) api.go('https://www.netflix.com/settings/playback/' + guid);
       else { api.go('https://www.netflix.com/account/profiles'); toast('Pick your profile, then Playback settings'); }
     }
     else if (a === 'full') toggleFull();
   }
-  root.addEventListener('click', (e) => { const b = e.target.closest('button[data-a]'); if (b) act(b.dataset.a); });
+  // Some sites (Netflix's home page) swallow every click at the window before it reaches us, so the toolbar
+  // acts on pointer-up and on Enter/Space instead; a click that does arrive afterwards is ignored.
+  let lastAct = 0;
+  function activate(e) {
+    const b = e.target.closest('button[data-a]');
+    if (b) { lastAct = Date.now(); act(b.dataset.a); return; }
+    const lab = e.target.closest('#du label');
+    if (lab) {
+      const r = lab.querySelector('input');
+      if (r && !r.checked) { lastAct = Date.now(); r.checked = true; setDataUsage(r.value); }
+    }
+  }
+  root.addEventListener('pointerup', (e) => { if (e.button === 0) activate(e); });
+  root.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('button[data-a]')) { e.preventDefault(); activate(e); }
+  });
+  root.addEventListener('click', (e) => {
+    if (Date.now() - lastAct < 700) return;
+    const b = e.target.closest('button[data-a]'); if (b) act(b.dataset.a);
+  });
   $('ab').addEventListener('change', (e) => { if (api) api.set_adblock(e.target.checked); });
 
   // ---- keyboard shortcuts ----
