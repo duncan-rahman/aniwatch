@@ -59,7 +59,7 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $notes = @"
-          Download **AnimeWatcher.exe** and run it. No install needed. It needs Windows 10 or 11 with the WebView2 runtime, which is built into Windows 11.
+          Download **AnimeWatcher.exe** and run it. No install needed. It runs on Windows 10 and 11. It uses Microsoft's WebView2 runtime, which comes with Windows and Edge; if it's missing, install it from https://developer.microsoft.com/microsoft-edge/webview2/.
 
           Your list and settings are stored in ``%APPDATA%\AnimeWatcher``.
 

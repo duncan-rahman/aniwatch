@@ -33,7 +33,7 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 
 ## Requirements
 
-- Windows 10 or 11 with the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which is built into Windows 11
+- Windows 10 or 11. The app uses Microsoft's WebView2 runtime, which comes with Windows and Edge; if it's missing, [install it from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
 - Python 3.12 or newer, to run from source or build
 
 ## Run from source
@@ -51,8 +51,6 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
 This produces a single self-contained `AnimeWatcher.exe` in the project folder.
-
-Pushing a tag like `v1.2` builds the exe on GitHub Actions and attaches it to a release. The tag has to match `APP_VERSION` in `app.py` (`v1.2` or `v1.2.0` for `1.2.0`), which is also stamped into the exe's file properties.
 
 ## Settings
 
