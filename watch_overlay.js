@@ -159,7 +159,16 @@
     try {
       const r = await api.netflix_data_usage(profileGuid(), want);
       if (r.error) duShow(null, r.error, true);
-      else if (r.ok || r.value === want) duShow(r.value, 'Saved to your profile. Netflix uses it from the next video it starts.');
+      else if (r.ok || r.value === want) {
+        // Netflix only applies it when a video starts, so restart this one where it was (?t= is Netflix's own
+        // start-time parameter). Read the position at the last moment: the video kept playing while saving.
+        const m = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?watch\/(\d+)/i.exec(location.pathname), v = findVideo();
+        if (m && v && isFinite(v.currentTime)) {
+          const t = Math.max(0, Math.floor(v.currentTime) - 2);
+          duShow(r.value, `Saved. Restarting at ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} with the new setting…`);
+          setTimeout(() => { location.href = `/watch/${m[1]}?t=${Math.max(0, Math.floor(v.currentTime) - 2)}`; }, 1200);
+        } else duShow(r.value, 'Saved to your profile. Netflix uses it from the next video you start.');
+      }
       else duShow(r.value, "Netflix didn't keep the change. Use its playback settings page instead.", true);
     } catch (e) { $('dust').textContent = "Couldn't reach Netflix's settings"; $('dust').classList.add('err'); }
     finally { duBusy = false; $('du').setAttribute('aria-busy', 'false'); }
