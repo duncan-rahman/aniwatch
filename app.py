@@ -1801,7 +1801,8 @@ LIB_MAX_FILES = 60000
 # "[Group] Title - 07 (1080p) [hash].mkv" or "Title - 07v2 [1080p].mkv"
 FILE_RE = re.compile(r"^\s*(?:\[([^\]]+)\]\s*)?(.+?)\s+-\s+(\d{1,4}(?:\.\d+)?)(?:v\d+)?\b")
 # "Title S02E07 ..." / "Title.S02E07.1080p..."  (season numbering, not release numbering)
-SXE_RE = re.compile(r"^(.+?)[\s._-]+S(\d{1,2})E(\d{1,4})\b", re.I)
+# also "[Group] Title - S01E01v2 [BD 1080p].mkv" (group tag, " - ", version suffix)
+SXE_RE = re.compile(r"^\s*(?:\[[^\]]+\]\s*)?(.+?)[\s._-]+S(\d{1,2})E(\d{1,4})(?:v\d+)?(?![a-z0-9])", re.I)
 # a bare episode number in a file inside a folder named after the show
 LOOSE_EP_RE = re.compile(r"(?:\b(?:E|EP|Episode)\s*\.?\s*|\s-\s|^)(\d{1,4})(?:v\d+)?\b", re.I)
 
@@ -1841,6 +1842,17 @@ def scan_library() -> dict:
         for sh, ks in keys:
             for k in ks:
                 by_key.setdefault(k, []).append(sh)
+        # (base name without season suffix, season) -> show: tells "Edgerunners S01E03" from "S02E03"
+        by_season: dict[tuple[str, int], dict] = {}
+        for sh in shows:
+            bases, se = show_name_season(sh)
+            for b in bases:
+                by_season.setdefault((b, se), sh)
+
+        def season_show(name: str, season: int | None):
+            b, se_in_name = split_season(name)
+            return by_season.get((b, season or se_in_name or 1))
+
         found: dict[str, dict] = {}
         files = matched = 0
         unmatched, errors = [], []
@@ -1872,7 +1884,9 @@ def scan_library() -> dict:
                 if not hit:
                     m = SXE_RE.match(stem)
                     if m:
-                        cands = by_key.get(norm(m.group(1).replace(".", " "))) or []
+                        name = m.group(1).replace(".", " ").strip(" -")
+                        sh = season_show(name, int(m.group(2)))
+                        cands = [sh] if sh else by_key.get(norm(name)) or []
                         if cands:
                             hit = (cands[0], float(m.group(3)), True)
                 if not hit:
@@ -1881,6 +1895,11 @@ def scan_library() -> dict:
                         pm = FILE_RE.match(parent.name)
                         pname = pm.group(2) if pm else re.sub(r"[\[\(].*?[\]\)]", "", parent.name)
                         cands = by_key.get(norm(pname)) or []
+                        if not cands:
+                            # "[Group] Show S01 v2 [BD 1080p]" pack folders
+                            pname = re.sub(r"\s+v\d+\s*$", "", pname.strip(), flags=re.I)
+                            sh = season_show(pname, None)
+                            cands = [sh] if sh else []
                         if cands:
                             em = LOOSE_EP_RE.search(stem)
                             if em:
