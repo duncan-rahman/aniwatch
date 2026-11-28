@@ -181,6 +181,17 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview div{padding:5px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px}
 .preview div b{color:var(--green);min-width:52px}
 .preview .msg{color:var(--mut)}
+.preview.tall{max-height:420px}
+.preview .sug{display:block;padding:10px 12px 4px;border:0}
+.preview .sug h4{margin:2px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.preview .sug .hint{display:block;margin:0 0 6px;font-size:12px}
+.preview .srow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.preview .srow:last-child{border-bottom:0}
+.preview .srow .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.preview .srow .st b{color:var(--ink,#2f2924);min-width:0;font-size:13px}
+.preview .srow .st span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preview .srow .btn{padding:5px 12px;font-size:12.5px;flex:none}
+.preview .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--panel2);color:var(--mut);margin-left:6px;vertical-align:1px}
 .hist{margin-top:18px}
 .hist h3{font-size:14px;margin:0 0 6px;color:var(--fg2)}
 .hrow{font-size:12.5px;color:var(--fg3);padding:4px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
@@ -1002,14 +1013,62 @@ function groupOptions(sel){
 }
 function previewHtml(r){
   if(r.errors?.length && !r.releases.length) return `<div class="msg">Search failed: ${esc(r.errors.join("; "))}</div>`;
-  if(!r.releases.length) return `<div class="msg">No matching releases found. The search title must match the release name (e.g. “Kusuriya no Hitorigoto”) — try another title or group.</div>`;
+  if(!r.releases.length) return `<div class="msg">No releases found from your release groups.</div>`;
   return r.releases.slice().reverse().map(x => `<div><b>ep ${x.ep}</b><span>${esc(x.title)}</span></div>`).join("");
 }
-async function runPreview(btn, box, title, group){
-  btn.disabled = true; box.classList.add("on"); box.innerHTML = `<div class="msg">Searching…</div>`;
-  try{ box.innerHTML = previewHtml(await api("/api/preview", {search_title:title, group})) }
+// ctx: {titleEl, groupEl, titles (other names for the show), showId}
+async function runPreview(btn, box, ctx){
+  const title = ctx.titleEl.value, group = ctx.groupEl.value;
+  const titles = [...new Set([title, ...(ctx.titles || [])].filter(Boolean))];
+  btn.disabled = true; box.classList.remove("tall"); box.classList.add("on"); box.innerHTML = `<div class="msg">Searching…</div>`;
+  let r = null;
+  try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = previewHtml(r) }
   catch(e){ box.innerHTML = `<div class="msg">${esc(e.message)}</div>` }
   btn.disabled = false;
+  if(r && !r.releases.length && !(r.errors || []).length) suggestGroups(box, ctx, titles);
+  else if(r && r.releases.length){
+    box.insertAdjacentHTML("beforeend", `<div class="sug"><button type="button" class="btn" id="sugmore">Other groups &amp; season packs…</button></div>`);
+    $("#sugmore").onclick = e => { e.target.parentElement.remove(); suggestGroups(box, ctx, titles) };
+  }
+}
+async function suggestGroups(box, ctx, titles){
+  box.classList.add("tall");
+  box.insertAdjacentHTML("beforeend", `<div class="sug msg" id="sugwait">Looking for groups that release this show…</div>`);
+  let r;
+  try{ r = await api("/api/suggest_groups", {titles}) }catch(e){ $("#sugwait")?.remove(); return }
+  $("#sugwait")?.remove();
+  const when = ts => !ts ? "" : now() - ts < 30 * DAY ? ago(ts) : new Date(ts * 1000).toLocaleDateString([], {month: "short", year: "numeric"});
+  const se = r.season > 1 ? ` (season ${r.season})` : "";
+  let h = "";
+  if(r.groups.length){
+    h += `<div class="sug"><h4>Groups releasing single episodes${se}</h4>
+      <span class="hint">Pick one and Save. New episodes from it will download automatically.</span>
+      ${r.groups.map((g, i) => `<div class="srow"><div class="st"><b>${esc(g.group)}${g.in_list ? `<span class="pill">In your list</span>` : ""}</b>
+        <span title="${esc(g.sample)}">${g.count} episode${g.count === 1 ? "" : "s"} found${g.count > 1 ? ` (${esc(g.first)}–${esc(g.last)})` : ` (ep ${esc(g.last)})`}${g.latest ? " · newest " + when(g.latest) : ""} · ${esc(g.sample)}</span></div>
+        <button type="button" class="btn" data-use="${i}">Use this group</button></div>`).join("")}</div>`;
+  }
+  if(r.packs.length){
+    h += `<div class="sug"><h4>Season packs${se}</h4>
+      <span class="hint">${r.groups.length ? "Or grab" : "Nobody releases this show as single episodes (common for Netflix and finished shows). Grab"} a whole season in one torrent instead.</span>
+      ${r.packs.map(p => `<div class="srow"><div class="st"><b>${esc(p.group || "No group tag")}${p.res_ok ? "" : `<span class="pill">Not ${esc(S.settings.resolution || "")}</span>`}</b>
+        <span title="${esc(p.title)}">${[p.size, p.seeders != null ? p.seeders + " seeders" : "", when(p.published)].filter(Boolean).map(esc).join(" · ")} · ${esc(p.title)}</span></div>
+        ${trackOnly() ? "" : `<button type="button" class="btn" data-pack="${esc(p.key)}">Download pack</button>`}</div>`).join("")}</div>`;
+  }
+  if(!h) h = `<div class="sug msg">No releases found for “${esc(titles[0])}”${se} under any group either.${r.other_seasons.length ? ` There are releases for season ${r.other_seasons.join(", ")}, so check the show's title.` : " Try another name for the show in the search title box."}</div>`;
+  box.insertAdjacentHTML("beforeend", h);
+  box.querySelectorAll("[data-use]").forEach(b => b.onclick = () => {
+    const g = r.groups[+b.dataset.use];
+    if(![...ctx.groupEl.options].some(o => o.value === g.group)) ctx.groupEl.add(new Option(g.group, g.group));
+    ctx.groupEl.value = g.group;
+    if(g.search_as) ctx.titleEl.value = g.search_as;
+    toast(`Using ${g.group}${g.search_as ? ` with search title “${g.search_as}”` : ""}. Save to keep it.`);
+    runPreview(ctx.btn, box, ctx);
+  });
+  box.querySelectorAll("[data-pack]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try{ await api("/api/grab_pack", {key: b.dataset.pack, show_id: ctx.showId || null}); b.textContent = "Sent ✓"; toast("Sent to your torrent app") }
+    catch(e){ toast(e.message); b.disabled = false }
+  });
 }
 
 function openShow(id){
@@ -1088,7 +1147,7 @@ function openShow(id){
   };
   if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
   $("#modal").querySelectorAll("[data-hwatch]").forEach(b => b.onclick = () => watch(id, b.dataset.hwatch));
-  $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), $("#e_title").value, $("#e_group").value);
+  $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), {btn: $("#e_test"), titleEl: $("#e_title"), groupEl: $("#e_group"), titles: alts, showId: id});
   $("#e_check").onclick = async () => { await api(`/api/shows/${id}/check`,{}); toast("Checking "+s.title+"…") };
   if($("#e_open")) $("#e_open").onclick = () => api("/api/open",{target:s.mal_url});
   if($("#e_al")) $("#e_al").onclick = () => api("/api/open",{target:"https://anilist.co/anime/"+s.anilist_id});
@@ -1174,7 +1233,7 @@ function addStep2(m){
     </div>
     <div class="preview" id="a_prev"></div>
     <div class="bar"><button class="btn red" id="a_add">Add…</button><button class="btn" id="a_test">Test search</button></div>`;
-  $("#a_test").onclick = () => runPreview($("#a_test"), $("#a_prev"), $("#a_title").value, $("#a_group").value);
+  $("#a_test").onclick = () => runPreview($("#a_test"), $("#a_prev"), {btn: $("#a_test"), titleEl: $("#a_title"), groupEl: $("#a_group"), titles: alts});
   $("#a_add").onclick = async () => {
     const dl = await askDownload(m.title_english || m.title); if(dl === null) return;
     $("#a_add").disabled = true; $("#a_err").textContent = "";

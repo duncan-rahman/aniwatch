@@ -470,7 +470,7 @@ def parse_rss(xml_bytes: bytes, site_name: str) -> list[dict]:
     for item in root.iter("item"):
         title = (item.findtext("title") or "").strip()
         link = (item.findtext("link") or "").strip()
-        info_hash, magnet, torrent_url = "", "", ""
+        info_hash, magnet, torrent_url, extra = "", "", "", {}
         enc = item.find("enclosure")
         if enc is not None and enc.get("url"):
             torrent_url = enc.get("url")
@@ -479,6 +479,10 @@ def parse_rss(xml_bytes: bytes, site_name: str) -> list[dict]:
             txt = (child.text or "").strip()
             if local == "infoHash" and txt:
                 info_hash = txt
+            elif local == "size" and txt:
+                extra["size"] = txt
+            elif local == "seeders" and txt.isdigit():
+                extra["seeders"] = int(txt)
             elif txt.startswith("magnet:"):
                 magnet = txt
         if link.startswith("magnet:"):
@@ -494,7 +498,7 @@ def parse_rss(xml_bytes: bytes, site_name: str) -> list[dict]:
             except (TypeError, ValueError):
                 pass
             items.append({"title": title, "torrent_url": torrent_url, "magnet": magnet,
-                          "info_hash": info_hash, "site": site_name, "published": published})
+                          "info_hash": info_hash, "site": site_name, "published": published, **extra})
     return items
 
 
@@ -528,6 +532,150 @@ def parse_release(title: str) -> tuple[str, str, float] | None:
         return None
 
 
+_ROMAN = {"ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6}
+_SEASON_TAIL_RES = [
+    re.compile(r"[\s:,-]+(?:season|s)\s*(\d{1,2})\s*$", re.I),            # "Show Season 2", "Show S2"
+    re.compile(r"[\s:,-]+(\d{1,2})(?:st|nd|rd|th)\s+season\s*$", re.I),   # "Show 2nd Season"
+    re.compile(r"\s+(\d{1,2})\s*$"),                                        # "Show 2"
+    re.compile(r"\s+(ii|iii|iv|v|vi)\s*$", re.I),                          # "Show II"
+]
+
+
+def split_season(name: str) -> tuple[str, int | None]:
+    """'Cyberpunk: Edgerunners 2' -> ('cyberpunkedgerunners', 2); no season marker -> (norm(name), None)."""
+    name = (name or "").strip()
+    for rx in _SEASON_TAIL_RES:
+        m = rx.search(name)
+        if m and m.start() > 0:
+            if re.search(r"(?:\bno\.?|#|\bpart|\bvol\.?)\s*$", name[:m.start()], re.I):
+                continue  # "Kaiju No. 8", "Part 2" are part of the name, not a season
+            g = m.group(1).lower()
+            return norm(name[:m.start()]), _ROMAN.get(g) or int(g)
+    return norm(name), None
+
+
+# "[Group] Show Name S01E07 [1080p]" / "[Group] Show - S02E03 (WEB 1080p)"
+SXE_RELEASE_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(.+?)[\s._-]+S(\d{1,2})E(\d{1,4})(?:v\d+)?\b", re.I)
+
+
+def parse_release_sxe(title: str) -> tuple[str, str, int, float] | None:
+    """(group, name, season, episode) for SxxEyy-style releases. Episode numbers are per season."""
+    m = SXE_RELEASE_RE.match(title)
+    if not m or "batch" in title.lower():
+        return None
+    return m.group(1), m.group(2).strip(" -"), int(m.group(3)), float(m.group(4))
+
+
+def show_name_season(show: dict) -> tuple[set[str], int]:
+    """Normalised base names (season suffix removed) a show may be released under, and its season (1 if none)."""
+    bases, season = set(), None
+    for t in [show.get("search_title"), show.get("title"), show.get("title_english"), *(show.get("alt_titles") or [])]:
+        if not t:
+            continue
+        b, se = split_season(t)
+        if b:
+            bases.add(b)
+        if season is None and se:
+            season = se
+    return bases, season or 1
+
+
+# what follows the show name in a release title: " - 07", " S01E07", " (Season 2)", " [1080p]", ...
+_NAME_END_RE = re.compile(r"\s+-\s+(?=S\d|\d|Season|\()|[\s._-]+S\d{1,2}(?:E\d+)?\b|\s+Season\s+\d|\s*[\(\[]|\s+\d{3,4}p\b|\s+-\s*$", re.I)
+_SEASON_IN_RE = re.compile(r"\bS(\d{1,2})(?:E\d+)?\b|\bSeason\s+(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\s+Season\b", re.I)
+_RANGE_RE = re.compile(r"(?<![\dx])\d{1,3}\s*[-~]\s*\d{1,3}(?![\dp])")
+SUGGEST_CACHE: dict[str, dict] = {}
+
+
+def classify_release(title: str) -> dict | None:
+    """Loose reading of any release title: group, base name, season, and episode or pack."""
+    m = re.match(r"^\s*\[([^\]]+)\]\s*(.*)$", title)
+    group, rest = (m.group(1).strip(), m.group(2)) if m else ("", title.strip())
+    parsed = parse_release(title)
+    if parsed:  # "[Group] Name - 07"
+        base, se = split_season(parsed[1])
+        return {"group": parsed[0], "base": base, "season": se or 1, "ep": parsed[2], "pack": False}
+    cut = _NAME_END_RE.search(rest)
+    name, tail = (rest[:cut.start()], rest[cut.start():]) if cut else (rest, "")
+    base, se = split_season(name)
+    if not base:
+        return None
+    sm = _SEASON_IN_RE.search(tail)
+    if sm:
+        se = int(next(g for g in sm.groups() if g))
+    em = re.search(r"\bS\d{1,2}E(\d{1,4})\b", tail, re.I) or re.match(r"\s+-\s+(\d{1,4})(?:v\d)?\b", tail)
+    tl = title.lower()
+    pack = "batch" in tl or "complete" in tl or bool(_RANGE_RE.search(tail)) or (em is None and sm is not None)
+    if not pack and em is None:
+        return None  # can't tell what it is
+    return {"group": group, "base": base, "season": se or 1,
+            "ep": None if pack else float(em.group(1)), "pack": pack}
+
+
+def suggest_releases(titles: list[str]) -> dict:
+    """Which groups release this show (and any season packs), ignoring the group list. Used when a
+    search with your groups finds nothing."""
+    st = STORE.settings
+    res = (st.get("resolution") or "").lower()
+    bases, season = show_name_season({"search_title": titles[0] if titles else "", "alt_titles": titles[1:]})
+    queries = []
+    for t in titles[:4]:
+        b = re.sub(r"[^\w\s]+", " ", t)
+        b_no_season = re.sub(r"\s+(?:season\s+\d+|\d{1,2}(?:st|nd|rd|th)\s+season|\d{1,2}|ii|iii|iv)\s*$", "", b, flags=re.I)
+        for q in (b_no_season, b):
+            q = " ".join(q.split())
+            if q and q.lower() not in [x.lower() for x in queries]:
+                queries.append(q)
+    items, errors, seen = [], [], set()
+    for site in [x for x in STORE.data["sites"] if x.get("enabled", True)]:
+        for q in queries[:3]:
+            try:
+                for it in search_site(site, q):
+                    k = it.get("info_hash") or it["title"]
+                    if k not in seen:
+                        seen.add(k)
+                        items.append(it)
+            except Exception as e:
+                errors.append(f"{site.get('name')}: {e}")
+    in_list = {g.lower() for g in STORE.data["groups"]}
+    groups: dict[str, dict] = {}
+    packs, other_seasons = [], set()
+    for it in items:
+        c = classify_release(it["title"])
+        if not c or c["base"] not in bases:
+            continue
+        if c["season"] != season:
+            other_seasons.add(c["season"])
+            continue
+        res_ok = not res or res in it["title"].lower()
+        if c["pack"]:
+            key = secrets.token_urlsafe(8)
+            SUGGEST_CACHE[key] = it
+            packs.append({"key": key, "group": c["group"], "title": it["title"], "size": it.get("size", ""),
+                          "seeders": it.get("seeders"), "published": it.get("published"), "res_ok": res_ok})
+            continue
+        # single episodes: only groups the downloader can actually follow
+        if not c["group"] or not (parse_release(it["title"]) or parse_release_sxe(it["title"])) or not res_ok:
+            continue
+        g = groups.setdefault(c["group"].lower(), {"group": c["group"], "eps": set(), "latest": 0,
+                                                   "in_list": c["group"].lower() in in_list, "sample": it["title"]})
+        p_ = parse_release(it["title"]) or parse_release_sxe(it["title"])
+        g.setdefault("search_as", p_[1])  # the name exactly as this group writes it, for the search title
+        g["eps"].add(c["ep"])
+        if (it.get("published") or 0) > g["latest"]:
+            g["latest"], g["sample"] = it.get("published") or 0, it["title"]
+    while len(SUGGEST_CACHE) > 300:
+        SUGGEST_CACHE.pop(next(iter(SUGGEST_CACHE)))
+    out_groups = sorted(({"group": g["group"], "in_list": g["in_list"], "count": len(g["eps"]),
+                          "first": fmt_ep(min(g["eps"])), "last": fmt_ep(max(g["eps"])),
+                          "latest": g["latest"] or None, "sample": g["sample"], "search_as": g["search_as"]}
+                         for g in groups.values()),
+                        key=lambda g: (-g["count"], -(g["latest"] or 0)))
+    packs.sort(key=lambda x: (not x["res_ok"], -(x["seeders"] or 0)))
+    return {"groups": out_groups[:8], "packs": packs[:8], "season": season,
+            "other_seasons": sorted(other_seasons), "queries": queries[:3], "errors": errors}
+
+
 def token_score(title: str, prefer: list[str], avoid: list[str]) -> int:
     t = title.lower()
     return sum(1 for p in prefer if p and p.lower() in t) - sum(1 for a in avoid if a and a.lower() in t)
@@ -545,6 +693,8 @@ def find_releases(show: dict, *, min_episode: float | None = None,
     want_group = (show.get("group") or "").strip()
     search_title = show.get("search_title") or show.get("title") or ""
     want_name = norm(search_title)
+    # SxxEyy releases: the season comes from the show's titles ("… 2", "2nd Season"), the name from any of them
+    want_bases, want_season = show_name_season(show)
     last = float(show.get("last_episode") or 0) if min_episode is None else min_episode
 
     if want_group:
@@ -570,11 +720,18 @@ def find_releases(show: dict, *, min_episode: float | None = None,
         if st.get("skip_batches", True) and "batch" in tl:
             continue
         parsed = parse_release(t)
-        if not parsed:
-            continue
-        grp, name, ep = parsed
-        if norm(name) != want_name:
-            continue
+        if parsed:
+            grp, name, ep = parsed
+            if norm(name) != want_name:
+                continue
+        else:
+            sxe = parse_release_sxe(t)
+            if not sxe:
+                continue
+            grp, name, se, ep = sxe
+            b, name_se = split_season(name)
+            if b not in want_bases or se != want_season or (name_se and name_se != se):
+                continue
         if want_group:
             if grp.lower() != want_group.lower():
                 continue
@@ -1867,10 +2024,33 @@ class Api(BaseHTTPRequestHandler):
                 raise ApiError(f"AniList lookup failed: {e}")
 
         if path == "/api/preview":
-            tmp = {"search_title": b.get("search_title", ""), "group": b.get("group", ""), "last_episode": 0}
+            titles = [t for t in (b.get("titles") or []) if isinstance(t, str)]
+            tmp = {"search_title": b.get("search_title", ""), "group": b.get("group", ""), "last_episode": 0,
+                   "alt_titles": titles}
             found, errors = find_releases(tmp, min_episode=-1)
             return {"releases": [{"ep": fmt_ep(ep), "title": it["title"], "site": it["site"]} for ep, it in found[-30:]],
                     "errors": errors}
+
+        if path == "/api/suggest_groups":
+            titles = [t.strip() for t in (b.get("titles") or []) if isinstance(t, str) and t.strip()]
+            if not titles:
+                raise ApiError("A search title is required")
+            return suggest_releases(titles)
+
+        if path == "/api/grab_pack":
+            item = SUGGEST_CACHE.get(b.get("key") or "")
+            if not item:
+                raise ApiError("That search result has expired. Run Test search again.")
+            if STORE.settings.get("download_method", "torrent") == "none":
+                raise ApiError("Downloads are turned off in Settings › Open torrents with")
+            show = next((x for x in STORE.shows() if x["id"] == b.get("show_id")), None)
+            try:
+                how = hand_off(item)
+            except Exception as e:
+                raise ApiError(f"Couldn't open the torrent: {e}")
+            activity(f"{show['title'] if show else 'Pack'}: sent {item['title']} to torrent app ({how})",
+                     show_id=show["id"] if show else None)
+            return {"ok": True, "how": how}
 
         if path == "/api/shows":
             meta = meta_from_link(b["mal_url"]) if (b.get("mal_url") or "").strip() else None
