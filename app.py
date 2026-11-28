@@ -1966,6 +1966,13 @@ def public_state() -> dict:
         s["can_watch"] = can_watch(s)
         loc = LIBRARY["by_show"].get(s["id"]) or {}
         s["local_eps"] = sorted(float(k) for k in loc)
+        lf = {}
+        for k, fp in loc.items():
+            try:
+                lf[k] = {"name": os.path.basename(fp), "at": os.path.getmtime(fp)}
+            except OSError:
+                pass
+        s["local_files"] = lf
     w = WATCHER
     with _activity_lock:
         act = list(ACTIVITY)[-80:]

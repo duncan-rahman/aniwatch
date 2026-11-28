@@ -408,6 +408,27 @@ async function api(path, body){
   return j;
 }
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),3200) }
+// Downloads list: what the app sent, plus episode files found on this PC that it didn't send
+function downloadsHtml(s){
+  const lf = s.local_files || {}, off = +s.watch_offset || 0, hist = s.history || [];
+  const isLocal = ep => lf[String(+ep)] != null;
+  const playBtn = ep => `<button class="mini" data-lplay="${ep}" aria-label="Play episode ${ep} from your PC">${PLAY}&nbsp;Play</button>`;
+  const pcPill = `<span class="pc" title="The file is on your PC">On PC</span>`;
+  const covered = new Set();
+  const rows = hist.map(h => {
+    if(h.pack){
+      const inPack = Object.keys(lf).filter(k => h.last && +k - off >= (h.first||1) && +k - off <= h.last);
+      inPack.forEach(k => covered.add(+k));
+      return `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span>${inPack.length ? `<span class="pc" title="Episodes of this pack on your PC">${inPack.length} on PC</span>` : ""}<span>${ago(h.at)}</span></div>`;
+    }
+    covered.add(+h.ep);
+    const here = isLocal(h.ep);
+    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : ""}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : s.can_watch ? `<button class="mini" data-hwatch="${h.ep}" aria-label="Watch episode ${h.ep}">${PLAY}&nbsp;Watch</button>` : ""}</div>`;
+  });
+  const extra = Object.keys(lf).map(Number).filter(ep => !covered.has(ep)).sort((a, b) => b - a)
+    .map(ep => `<div class="hrow"><b>ep ${ep}</b><span class="tt" title="${esc(lf[String(ep)].name)}">${esc(lf[String(ep)].name)}</span>${pcPill}<span>${ago(lf[String(ep)].at)}</span>${playBtn(ep)}</div>`);
+  return extra.concat(rows).join("") || '<div class="hint">None yet.</div>';
+}
 function ago(ts){ if(!ts) return "never"; const s=now()-ts; if(s<60) return "just now"; if(s<3600) return Math.floor(s/60)+"m ago"; if(s<DAY) return Math.floor(s/3600)+"h ago"; return Math.floor(s/DAY)+"d ago" }
 function until(ts){ const s=ts-now(); if(s<=60) return "in <1m"; if(s<3600) return "in "+Math.round(s/60)+"m"; return "in "+(s/3600).toFixed(1)+"h" }
 function hash(str){ let h=0; for(const c of String(str)) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h) }
@@ -1129,7 +1150,7 @@ function openShow(id){
       <button class="btn danger" id="e_del">Remove</button>
     </div>
     <div class="preview" id="e_prev"></div>
-    <div class="hist"><h3>${trackOnly() ? "Episodes found" : "Downloads"}</h3>${(s.history||[]).map(h => h.pack ? `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span><span>${ago(h.at)}</span></div>` : `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span><span>${ago(h.at)}</span>${s.can_watch ? `<button class="mini" data-hwatch="${h.ep}" aria-label="Watch episode ${h.ep}">${PLAY}&nbsp;Watch</button>` : ""}</div>`).join("") || '<div class="hint">None yet.</div>'}</div>
+    <div class="hist"><h3>${trackOnly() ? "Episodes found" : "Downloads"}</h3>${downloadsHtml(s)}</div>
   </div>`;
   $("#ov").classList.add("open"); $("#ov").scrollTop = 0;
   const tab = which => { const eps = which === "eps";
@@ -1154,6 +1175,7 @@ function openShow(id){
   };
   if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
   $("#modal").querySelectorAll("[data-hwatch]").forEach(b => b.onclick = () => watch(id, b.dataset.hwatch));
+  $("#modal").querySelectorAll("[data-lplay]").forEach(b => b.onclick = () => playFile(id, +b.dataset.lplay));
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), {btn: $("#e_test"), titleEl: $("#e_title"), groupEl: $("#e_group"), titles: alts, showId: id});
   $("#e_check").onclick = async () => { await api(`/api/shows/${id}/check`,{}); toast("Checking "+s.title+"…") };
   if($("#e_open")) $("#e_open").onclick = () => api("/api/open",{target:s.mal_url});
