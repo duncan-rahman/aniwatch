@@ -2620,6 +2620,29 @@ class WatchSession:
 
 WATCH_SESSIONS: dict = {}  # id(window) -> WatchSession
 
+# Runs as every page in the watch window starts. When the toolbar restarts a Netflix episode (after a quality
+# change) it leaves a note in sessionStorage; this covers Netflix's logo and blank screen with a quiet black panel
+# until the video is playing again at the right spot, then fades out.
+RESTART_COVER_JS = r"""(() => { try {
+  const r = JSON.parse(sessionStorage.getItem('aw_restart') || 'null');
+  if (!r || Date.now() - r.at > 30000) return;
+  sessionStorage.removeItem('aw_restart');
+  const c = document.createElement('div');
+  c.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;color:#cfc8bf;display:flex;align-items:center;'
+    + 'justify-content:center;font:15px "Segoe UI",system-ui,sans-serif;letter-spacing:.01em;transition:opacity .45s ease';
+  c.setAttribute('role', 'status'); c.textContent = r.msg || 'Restarting…';
+  const put = () => { if (!c.isConnected) (document.documentElement || document.body).appendChild(c); };
+  if (document.documentElement) put(); else document.addEventListener('readystatechange', put, { once: true });
+  const t0 = Date.now();
+  const iv = setInterval(() => {
+    put();  // the site may rebuild the page while it starts
+    const v = document.querySelector('video');
+    if ((v && !v.paused && v.currentTime > (r.t || 0) + 0.5) || Date.now() - t0 > 25000) {
+      clearInterval(iv); c.style.opacity = '0'; setTimeout(() => c.remove(), 500);
+    }
+  }, 150);
+} catch (e) {} })();"""
+
 
 class WatchApi:
     """Exposed to the watch page as window.pywebview.api — only fixed, harmless actions."""
@@ -2973,6 +2996,33 @@ def main() -> int:
         except Exception as e:
             log.warning(f"Couldn't clear browser cache: {e}")
 
+    def setup_watch_window(win, sess):
+        """Toolbar, restart cover and close handling for a watch window (first one, or a swapped-in one)."""
+        def inject(*_):
+            try:
+                win.evaluate_js(overlay_js())
+            except Exception as e:
+                log.debug(f"overlay inject failed: {e}")
+            if not getattr(win, "_aw_cover", False):
+                # the toolbar arrives only after a page has loaded; this small script runs as each page starts,
+                # so a restart the toolbar asked for (Netflix quality change) is covered from the first moment
+                win._aw_cover = True
+                try:
+                    from System import Action
+                    form = win.native
+                    form.Invoke(Action(lambda: form.browser.webview.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(RESTART_COVER_JS)))
+                except Exception as e:
+                    log.debug(f"restart cover script failed: {e}")
+
+        win.events.loaded += inject
+
+        def on_watch_closed(*_):
+            if WATCH_SESSIONS.get(id(win)) is sess and sess.window is win:
+                WATCH_SESSIONS.pop(id(win), None)
+            if not getattr(win, "_aw_swapped_out", False):  # replaced by a newer window: the session goes on
+                clear_web_cache("watch window closed")
+        win.events.closed += on_watch_closed
+
     def open_watch(show_id, ep, direct=None, service=None):
         """Open (or reuse) the watch window for a show / episode, or for an official service's page."""
         sess = next(iter(WATCH_SESSIONS.values()), None)
@@ -2991,18 +3041,12 @@ def main() -> int:
                                     min_size=(640, 400), background_color="#000000")
         sess.window = win
         WATCH_SESSIONS[id(win)] = sess
+        setup_watch_window(win, sess)
 
-        def inject(*_):
-            try:
-                win.evaluate_js(overlay_js())
-            except Exception as e:
-                log.debug(f"overlay inject failed: {e}")
-
-        win.events.loaded += inject
-        def on_watch_closed(*_):
-            WATCH_SESSIONS.pop(id(win), None)
-            clear_web_cache("watch window closed")
-        win.events.closed += on_watch_closed
+    def offscreen_xy():
+        """Just past the right edge of all monitors (not -32000, which Windows uses for minimised windows)."""
+        m = ctypes.windll.user32.GetSystemMetrics
+        return m(76) + m(78) + 200, m(77)  # SM_XVIRTUALSCREEN + SM_CXVIRTUALSCREEN, SM_YVIRTUALSCREEN
 
     def cookies(op, site):
         """Sign-in state of a streaming service in the shared WebView2 profile: "status" -> True/False/None,
@@ -3110,7 +3154,8 @@ def main() -> int:
         def hidden_page(fn, clicks=False):
             # reading works in a hidden window; clicking needs a laid-out page, so that window is shown far
             # off-screen and without taking focus for the few seconds it's open
-            opts = dict(x=-32000, y=-32000, focus=False) if clicks else dict(hidden=True)
+            ox, oy = offscreen_xy()
+            opts = dict(x=ox, y=oy, focus=False) if clicks else dict(hidden=True)
             w = webview.create_window("Netflix playback settings", url, width=1000, height=900, **opts)
             try:
                 return fn(w)

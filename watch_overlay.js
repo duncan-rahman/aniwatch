@@ -160,13 +160,24 @@
       const r = await api.netflix_data_usage(profileGuid(), want);
       if (r.error) duShow(null, r.error, true);
       else if (r.ok || r.value === want) {
-        // Netflix only applies it when a video starts, so restart this one where it was (?t= is Netflix's own
-        // start-time parameter). Read the position at the last moment: the video kept playing while saving.
+        // Netflix only applies it when a video starts, so this one is restarted, in this window: Netflix refuses a
+        // second player in the same browser, so it can't be loaded in the background. A black panel goes over the
+        // video first and stays until the new stream plays (the app's page-start script keeps it up across the
+        // reload), so Netflix's logo and blank screen are never seen. ?t= is Netflix's own start time.
         const m = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?watch\/(\d+)/i.exec(location.pathname), v = findVideo();
         if (m && v && isFinite(v.currentTime)) {
-          const t = Math.max(0, Math.floor(v.currentTime) - 2);
-          duShow(r.value, `Saved. Restarting at ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} with the new setting…`);
-          setTimeout(() => { location.href = `/watch/${m[1]}?t=${Math.max(0, Math.floor(v.currentTime) - 2)}`; }, 1200);
+          const at = Math.max(0, Math.floor(v.currentTime) - 1), ts = `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
+          const msg = `Switching to ${r.value} quality · ${ts}`;
+          const c = document.createElement('div');
+          c.setAttribute('role', 'status'); c.textContent = msg;
+          c.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;color:#cfc8bf;display:flex;align-items:center;'
+            + 'justify-content:center;font:15px "Segoe UI",system-ui,sans-serif;letter-spacing:.01em;opacity:0;transition:opacity .25s ease';
+          // in fullscreen only the fullscreen element is drawn, so the panel goes inside it
+          (document.fullscreenElement || document.documentElement).appendChild(c);
+          requestAnimationFrame(() => { c.style.opacity = '1'; });
+          $('qpop').classList.remove('open'); $('q').setAttribute('aria-expanded', 'false');
+          try { sessionStorage.setItem('aw_restart', JSON.stringify({ t: at, at: Date.now(), msg })); } catch (e) {}
+          setTimeout(() => { try { v.pause(); } catch (e) {} location.href = `/watch/${m[1]}?t=${at}`; }, 300);
         } else duShow(r.value, 'Saved to your profile. Netflix uses it from the next video you start.');
       }
       else duShow(r.value, "Netflix didn't keep the change. Use its playback settings page instead.", true);
