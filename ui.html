@@ -244,6 +244,24 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .pmenu button{all:unset;padding:8px 12px;border-radius:5px;cursor:pointer;font-size:13.5px;display:flex;gap:8px;align-items:center}
 .pmenu button:hover,.pmenu button:focus-visible{background:var(--panel2)}
 .pmenu button[disabled]{opacity:.45;cursor:default;background:none}
+.pmenu button svg{flex:none}
+.pmenu .back{color:var(--fg3);font-size:12.5px}
+.lg{flex:none;width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:800}
+.lg img{width:12px;height:12px;object-fit:contain}
+.alsoon{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.alsoon>span{font-size:12px;color:var(--fg3)}
+.svcbtn{display:inline-flex;align-items:center;gap:6px;background:#ffffffcc;border:1px solid var(--border);border-radius:6px;padding:0 12px;min-height:34px;color:var(--fg);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.svcbtn:hover,.svcbtn:focus-visible{border-color:var(--accent)}
+.svlist{background:#fff;border:1px solid var(--line);border-radius:6px;max-height:440px;overflow-y:auto}
+.svrow{display:flex;align-items:center;gap:12px;padding:6px 12px;min-height:48px;box-sizing:border-box;border-bottom:1px solid #f0e8dc}
+.svrow:last-child{border-bottom:0}
+.svrow .sw{margin-left:0;flex:none}
+.svrow .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.svrow .nm b{font-weight:600;color:var(--fg);display:flex;align-items:center;gap:8px}
+.svrow .nm small{font-size:12px;color:var(--fg3)}
+.svrow .stat{font-size:12px;color:var(--fg3);white-space:nowrap}
+.svrow .stat.ok{color:#3f7d3a}
+.svchips{display:flex;gap:6px;align-items:center;margin-bottom:8px}
 .libdirs{display:flex;flex-direction:column;gap:6px}
 .libdirs .ld{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:13px}
 .libdirs .ld span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
@@ -872,7 +890,7 @@ function popMenu(anchor, items){
   const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
   m.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 6 : r.top - h - 6) + "px";
-  m.querySelectorAll("button").forEach(b => b.onclick = e => { e.stopPropagation(); closeMenu(); items[+b.dataset.i].run() });
+  m.querySelectorAll("button").forEach(b => b.onclick = e => { e.stopPropagation(); closeMenu(); setTimeout(() => items[+b.dataset.i].run()) });
   m.querySelector("button:not([disabled])")?.focus();
   setTimeout(() => { document.addEventListener("pointerdown", menuAway, true); document.addEventListener("keydown", menuKey, true) });
 }
@@ -880,6 +898,36 @@ function menuAway(e){ if(!e.target.closest(".pmenu")) closeMenu() }
 function menuKey(e){ if(e.key === "Escape"){ e.stopPropagation(); closeMenu() } }
 function closeMenu(){ document.querySelectorAll(".pmenu").forEach(m => m.remove());
   document.removeEventListener("pointerdown", menuAway, true); document.removeEventListener("keydown", menuKey, true) }
+
+// ---- official streaming services (AniList links) ----
+const TV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v12H3zM8 21h8M12 17v4"/></svg>';
+const PLAY16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
+const FOLDER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>';
+const GLOBE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>';
+let SVC = {};  // site -> {icon, color}, from /api/stream_services
+function svcLogo(site){ const v = SVC[site] || {};
+  return `<span class="lg" style="background:${esc(/^#[0-9a-f]{3,8}$/i.test(v.color||"") ? v.color : "#6f6458")}">${/^https:\/\//.test(v.icon||"") ? `<img src="${esc(v.icon)}" alt="">` : esc(site.slice(0,1))}</span>` }
+async function loadSvcInfo(){ try{ const r = await api("/api/stream_services", {}); SVC = {}; r.services.forEach(x => SVC[x.site] = x); return r }catch(e){ return null } }
+// "AniStream" for https://anistream.one/...
+function watchSiteName(){ const m = /^https?:\/\/(?:www\.)?([^\/.]+)/i.exec(S.settings.watch_episode_template || "");
+  if(!m) return "watch link"; const n = m[1].toLowerCase(); return n === "anistream" ? "AniStream" : n.charAt(0).toUpperCase() + n.slice(1) }
+function enabledSvcs(){ return S.settings.streaming_services || [] }
+// enabled services with episode links for this show / with only a series page
+function showSvcs(s){ const sl = s.stream_links || {}, on = enabledSvcs();
+  const ep = on.filter(x => Object.keys((sl.episodes || {})[x] || {}).length);
+  const series = on.filter(x => !ep.includes(x) && (sl.series || {})[x]);
+  return {ep, series} }
+async function streamOpen(id, site, ep){ try{ await api("/api/stream_open", {id, site, ep: ep == null ? null : +ep}) }catch(e){ toast(e.message) } }
+function renderAlso(s){ const box = $("#e_also"); if(!box) return; const {series} = showSvcs(s);
+  box.innerHTML = series.length ? `<span>Also on</span>${series.map(x => `<button type="button" class="svcbtn" data-svc="${esc(x)}">${svcLogo(x)}${esc(x)}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`).join("")}` : "";
+  box.hidden = !series.length;
+  box.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => streamOpen(s.id, b.dataset.svc, null)) }
+async function refreshShowLinks(s){
+  if(!enabledSvcs().length || !s.anilist_id) return;
+  if(!Object.keys(SVC).length) await loadSvcInfo();
+  try{ s.stream_links = await api("/api/stream_links", {id: s.id}) }catch(e){ return }
+  if(openId !== s.id) return;
+  renderAlso(s); if(epView.data) renderEpisodes(s) }
 
 async function watch(id, ep){
   try{ const r = await api("/api/watch", {show_id:id, episode: ep===undefined || ep===null ? null : +ep}); if(S.settings.watch_open_in==="browser") toast("Opened in your browser") }
@@ -941,13 +989,22 @@ function renderEpisodes(s, focusEp){
     lo === d.lo ? focusTile(n) : loadEpisodes(s, lo, n) };
   panel.querySelectorAll(".ept").forEach(b => b.onclick = () => {
     const n = +b.dataset.ep, rel = n + (d.offset || 0), e = d.eps.find(x => x.n === n);
-    if(e && e.local) return popMenu(b, [
-      {label: `${PLAY} Play file`, run: () => playFile(s.id, rel)},
-      {label: "Show in folder", run: () => api("/api/reveal", {id: s.id, ep: rel}).catch(er => toast(er.message))},
-      {label: "Stream instead", disabled: !s.can_watch, run: () => watch(s.id, rel)}]);
-    if(b.dataset.up) return toast(n === d.next_ep ? `Episode ${n} airs ${futureDate(d.next_at)} — you'll get a notification` : `Episode ${n} hasn't aired yet`);
-    if(!s.can_watch) return toast("Set a watch link template in Settings › Watch links first");
-    watch(s.id, rel);
+    if(b.dataset.up && !(e && e.local)) return toast(n === d.next_ep ? `Episode ${n} airs ${futureDate(d.next_at)} — you'll get a notification` : `Episode ${n} hasn't aired yet`);
+    // services with a link to this episode (season numbering, like the tiles)
+    // (no link for this episode -> the service's series page; the server falls back to it)
+    const sl = s.stream_links || {}, svcs = showSvcs(s).ep.filter(x => ((sl.episodes || {})[x] || {})[String(n)] || (sl.series || {})[x]);
+    const plays = [];
+    if(e && e.local) plays.push({label: `${PLAY16} Play from PC`, run: () => playFile(s.id, rel)});
+    if(s.can_watch) plays.push({label: `${TV} Play from ${esc(watchSiteName())}`, run: () => watch(s.id, rel)});
+    if(svcs.length === 1) plays.push({label: `${svcLogo(svcs[0])} Play from ${esc(svcs[0])}`, run: () => streamOpen(s.id, svcs[0], n)});
+    else if(svcs.length > 1) plays.push({label: `${GLOBE} Play from… <span style="margin-left:auto;color:var(--fg3)">›</span>`, keep: true, run: () => popMenu(b, [
+      ...svcs.map(x => ({label: `${svcLogo(x)} ${esc(x)}`, run: () => streamOpen(s.id, x, n)})),
+      {label: `<span class="back">‹ Back</span>`, keep: true, run: () => b.click()}])});
+    if(!plays.length) return toast("Set a watch link in Settings › Watch links, or switch on a streaming service");
+    const items = plays.slice();
+    if(e && e.local) items.push({label: `${FOLDER} Show in folder`, run: () => api("/api/reveal", {id: s.id, ep: rel}).catch(er => toast(er.message))});
+    if(items.length === 1) return items[0].run();
+    popMenu(b, items);
   });
   if(focusEp) focusTile(focusEp);
 }
@@ -1112,7 +1169,8 @@ function openShow(id){
   <div class="mhead">
     <div class="poster" style="${s.poster ? `background-image:url('${esc(s.poster)}')` : ""}"></div>
     <div class="txt"><h2>${esc(s.title_english || s.title)}</h2><div class="sub">${esc(s.title_english && s.title !== s.title_english ? s.title : "")}</div>
-      <div class="facts"><span class="score ${s.score?"":"none"}">${s.score?"★ "+s.score.toFixed(2):"No score"}</span>${premiereLabel(s)?`<span>Premiered ${esc(premiereLabel(s))}</span>`:""}<span>${esc(s.status||"")}</span>${s.total_episodes?`<span>${s.total_episodes} eps</span>`:""}${nextText(s)?`<span style="color:var(--blue)">${esc(nextText(s))}</span>`:""}</div></div>
+      <div class="facts"><span class="score ${s.score?"":"none"}">${s.score?"★ "+s.score.toFixed(2):"No score"}</span>${premiereLabel(s)?`<span>Premiered ${esc(premiereLabel(s))}</span>`:""}<span>${esc(s.status||"")}</span>${s.total_episodes?`<span>${s.total_episodes} eps</span>`:""}${nextText(s)?`<span style="color:var(--blue)">${esc(nextText(s))}</span>`:""}</div>
+      <div class="alsoon" id="e_also" hidden></div></div>
     ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
   </div>
   <div class="mtabs" role="tablist">
@@ -1153,6 +1211,7 @@ function openShow(id){
     <div class="hist"><h3>${trackOnly() ? "Episodes found" : "Downloads"}</h3>${downloadsHtml(s)}</div>
   </div>`;
   $("#ov").classList.add("open"); $("#ov").scrollTop = 0;
+  renderAlso(s); refreshShowLinks(s);
   const tab = which => { const eps = which === "eps";
     $("#t_eps").setAttribute("aria-selected", eps); $("#t_about").setAttribute("aria-selected", !eps);
     $("#epPanel").hidden = !eps; $("#aboutPanel").hidden = eps; $("#e_names").hidden = !eps };
@@ -1310,6 +1369,10 @@ function renderSettings(){
     </div>
     <label class="chk"><input type="checkbox" id="s_adblock" ${st.adblock!==false?"checked":""}> Block ads, pop-ups and redirects in the app's watch window</label>
   </div></div>
+  <div class="sec"><h3>Streaming services</h3>
+    <p class="hint" style="margin-top:0">Switch on the services you use. A show gets their buttons when AniList lists it there: services with episode links appear in each episode's play menu, the rest as a button at the top of the show. Sign in once in the app's watch window and you stay signed in — the app never sees your password. Ad blocking is off for these services.</p>
+    <div id="s_stream"><div class="hint">Loading AniList's services…</div></div>
+  </div>
   <div class="sec"><h3>Library folders</h3><div class="list2">
     <div class="libdirs" id="s_libdirs">${(st.library_dirs||[]).map((d, i) => `<div class="ld"><span title="${esc(d)}">${esc(d)}</span><button type="button" class="mini" data-lrm="${i}" aria-label="Remove ${esc(d)}">✕</button></div>`).join("") || `<span class="hint">No folders yet.</span>`}</div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn" id="s_libadd">＋ Add folder…</button><button type="button" class="btn" id="s_librescan" ${(st.library_dirs||[]).length ? "" : "disabled"}>Rescan</button><span class="hint" id="s_libstat">${libStatText()}</span></div>
@@ -1355,7 +1418,7 @@ function renderSettings(){
     else { draft.settings.open_with = sel.value; if(draft.settings.download_method==="none") draft.settings.download_method = "torrent" }
     readSettingsForm(); renderSettings();
   };
-  renderSites(); renderGroups();
+  renderSites(); renderGroups(); renderStreamSettings(true);
   $("#s_libadd").onclick = async () => { readSettingsForm();
     try{ const r = await api("/api/pick_folder", {}); if(r.path){ draft.settings.library_dirs = r.library_dirs; S.settings.library_dirs = r.library_dirs; renderSettings(); setTimeout(libStatRefresh, 1500) } }
     catch(e){ toast(e.message) } };
@@ -1371,6 +1434,43 @@ function renderSettings(){
   $("#s_addgrp").onclick = addg; $("#s_newgrp").onkeydown = e => { if(e.key==="Enter") addg() };
   $("#s_import").onclick = async () => { try{ const r = await api("/api/import",{}); if(r.imported!==undefined) toast(`Imported ${r.imported} show(s)`); poll() }catch(e){ toast(e.message) } };
 }
+let svMine = true, svData = null, svStatus = {};
+async function renderStreamSettings(reload){
+  const box = $("#s_stream"); if(!box) return;
+  if(reload || !svData){ svData = await loadSvcInfo();
+    if(!svData){ box.innerHTML = `<div class="hint">Couldn't load AniList's list of services.</div>`; return } }
+  const on = draft.settings.streaming_services = draft.settings.streaming_services || [];
+  const all = svData.services.slice().sort((a, b) => (b.count - a.count) || a.site.localeCompare(b.site));
+  const mine = all.filter(x => x.count), list = svMine ? mine : all;
+  box.innerHTML = `<div class="svchips">
+      <button type="button" class="rchip" id="sv_mine" aria-pressed="${svMine}">On shows in my list · ${mine.length}</button>
+      <button type="button" class="rchip" id="sv_all" aria-pressed="${!svMine}">All AniList services · ${all.length}</button>
+      <span style="flex:1"></span><span class="hint" style="margin:0">${on.length} switched on${svData.pending ? ` · still fetching links for ${svData.pending} show${svData.pending === 1 ? "" : "s"}` : ""}</span></div>
+    <div class="svlist">${list.map(x => { const isOn = on.includes(x.site), st = svStatus[x.site];
+      return `<div class="svrow"><button type="button" class="sw" role="switch" aria-checked="${isOn}" data-sv="${esc(x.site)}" aria-label="Show ${esc(x.site)} buttons"><span class="knob"></span></button>
+        <span class="nm"><b>${svcLogo(x.site)}${esc(x.site)}</b><small>${x.count ? `${x.count} of your shows` : "None of your shows"} · ${x.episodes ? "episode links" : "series page"}</small></span>
+        ${isOn ? `${x.status ? `<span class="stat ${st ? "ok" : ""}">${st === undefined ? "" : st ? "Signed in" : "Not signed in"}</span>` : ""}
+          ${x.status ? `<button type="button" class="mini" data-svin="${esc(x.site)}">${st ? "Sign out" : "Sign in"}</button>`
+            : `<button type="button" class="mini" data-svin="${esc(x.site)}">Sign in</button><button type="button" class="mini" data-svout="${esc(x.site)}">Sign out</button>`}` : ""}</div>` }).join("") || `<div class="hint" style="padding:12px">None of your shows have streaming links yet.</div>`}</div>`;
+  $("#sv_mine").onclick = () => { svMine = true; renderStreamSettings() };
+  $("#sv_all").onclick = () => { svMine = false; renderStreamSettings() };
+  box.querySelectorAll("[data-sv]").forEach(b => b.onclick = () => { const k = b.dataset.sv, i = on.indexOf(k);
+    i >= 0 ? on.splice(i, 1) : on.push(k); renderStreamSettings(); refreshSvStatus() });
+  box.querySelectorAll("[data-svin]").forEach(b => b.onclick = async () => { const k = b.dataset.svin, out = (SVC[k] || {}).status && svStatus[k];
+    try{ await api(out ? "/api/stream_signout" : "/api/stream_signin", {site: k});
+      if(out){ svStatus[k] = false; renderStreamSettings(); toast(`Signed out of ${k}`) }
+      else toast(`Sign in to ${k} in the watch window, then come back here`) }
+    catch(e){ toast(e.message) } });
+  box.querySelectorAll("[data-svout]").forEach(b => b.onclick = async () => { const k = b.dataset.svout;
+    try{ await api("/api/stream_signout", {site: k}); toast(`Signed out of ${k} in the app`) }catch(e){ toast(e.message) } });
+  if(reload) refreshSvStatus();
+}
+async function refreshSvStatus(){
+  const sites = (draft.settings.streaming_services || []).filter(k => (SVC[k] || {}).status); if(!sites.length) return;
+  try{ Object.assign(svStatus, await api("/api/stream_status", {sites})); if($("#s_stream")) renderStreamSettings() }catch(e){}
+}
+// signing in happens in the watch window: re-check when the user comes back to this one
+window.addEventListener("focus", () => { if($("#settings").classList.contains("open")) refreshSvStatus() });
 function renderSites(){
   $("#s_sites").innerHTML = draft.sites.map((s,i) => `<div class="site" data-i="${i}">
     <input type="checkbox" data-k="enabled" ${s.enabled!==false?"checked":""} aria-label="Enabled" style="accent-color:var(--accent);width:16px;height:16px">

@@ -150,6 +150,7 @@ DEFAULT_SETTINGS = {
     "show_episode_names": False,  # episode names & stills in the episode list (may spoil)
     "tmdb_api_key": "",        # optional, the user's own TMDB key: episode names when AniList has none
     "library_dirs": [],        # folders scanned for downloaded episode files (play them from the app)
+    "streaming_services": [],  # AniList streaming services (by site name) whose buttons show on shows
 }
 
 
@@ -1013,6 +1014,103 @@ def can_watch(show: dict) -> bool:
         return True
     except ValueError:
         return False
+
+
+# --- Official streaming services (AniList's "where to watch" links) ------------------
+
+STREAM_SOURCES: dict = {"at": 0, "list": []}
+_stream_lock = threading.Lock()
+# login page, the address its cookies belong to, and a cookie that only exists while signed in (None: no reliable
+# one; Netflix sets its cookies before sign-in finishes, and its session must never be used outside the browser).
+SERVICE_AUTH = {
+    "Netflix": ("https://www.netflix.com/login", ["https://www.netflix.com", "https://netflix.com"], None),
+    "Crunchyroll": ("https://www.crunchyroll.com/login", ["https://www.crunchyroll.com", "https://sso.crunchyroll.com"], "etp_rt"),
+    "YouTube": ("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.youtube.com%2F",
+                ["https://www.youtube.com", "https://accounts.google.com"], "LOGIN_INFO"),
+}
+STREAM_LINKS_MAX_AGE = 3 * 86400
+
+
+def stream_sources(force: bool = False) -> list:
+    """AniList's list of streaming services (name, icon, brand colour). Cached for a week, kept for offline."""
+    with _stream_lock:
+        if STREAM_SOURCES["list"] and not force and time.time() - STREAM_SOURCES["at"] < 7 * 86400:
+            return STREAM_SOURCES["list"]
+        saved = STORE.data.get("stream_sources") or {}
+        if saved.get("list") and not force and time.time() - saved.get("at", 0) < 7 * 86400:
+            STREAM_SOURCES.update(saved)
+            return saved["list"]
+    try:
+        d = anilist_query("query{ExternalLinkSourceCollection(type:STREAMING,mediaType:ANIME){site icon color isDisabled}}", {})
+        lst = sorted(({"site": x["site"], "icon": x.get("icon") or "", "color": x.get("color") or "#6f6458"}
+                      for x in d.get("ExternalLinkSourceCollection") or [] if x.get("site") and not x.get("isDisabled")),
+                     key=lambda x: x["site"].lower())
+        if lst:
+            with _stream_lock:
+                STREAM_SOURCES.update(at=time.time(), list=lst)
+            with STORE.lock:
+                STORE.data["stream_sources"] = {"at": time.time(), "list": lst}
+                STORE.save()
+            return lst
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        log.warning("AniList streaming services: %s", e)
+    return STREAM_SOURCES["list"] or (STORE.data.get("stream_sources") or {}).get("list") or []
+
+
+def stream_links(show: dict, force: bool = False) -> dict:
+    """A show's official streaming links: series pages by service, and episode pages (season numbering)."""
+    cur = show.get("stream_links") or {}
+    al = show.get("anilist_id")
+    if not al or (cur and not force and time.time() - cur.get("at", 0) < STREAM_LINKS_MAX_AGE):
+        return cur
+    d = anilist_query("query($id:Int){Media(id:$id){externalLinks{site url type} streamingEpisodes{title url site}}}",
+                      {"id": int(al)})
+    m = d.get("Media") or {}
+    series: dict[str, str] = {}
+    for link in m.get("externalLinks") or []:
+        u = link.get("url") or ""
+        if link.get("type") == "STREAMING" and link.get("site") and re.match(r"https?://", u):
+            series.setdefault(link["site"], u)
+    eps: dict[str, dict] = {}
+    for se in m.get("streamingEpisodes") or []:
+        mm = re.match(r"\s*Episode\s+(\d+(?:\.\d+)?)\b", se.get("title") or "", re.I)
+        u = se.get("url") or ""
+        if mm and se.get("site") and re.match(r"https?://", u):
+            eps.setdefault(se["site"], {})[str(fmt_ep(float(mm.group(1))))] = re.sub(r"^http://", "https://", u)
+    res = {"at": time.time(), "series": series, "episodes": eps}
+    with STORE.lock:
+        show["stream_links"] = res
+        STORE.save()
+    return res
+
+
+def stream_links_loop() -> None:
+    """Fill in streaming links for every show in the background (a few seconds per show, AniList rate limit)."""
+    time.sleep(20)
+    while True:
+        for sh in list(STORE.shows()):
+            try:
+                stream_links(sh)
+            except Exception as e:
+                log.debug("streaming links for %s: %s", sh.get("title"), e)
+        time.sleep(6 * 3600)
+
+
+def service_home(site: str) -> str:
+    if site in SERVICE_AUTH:
+        return SERVICE_AUTH[site][0]
+    for sh in STORE.shows():
+        u = ((sh.get("stream_links") or {}).get("series") or {}).get(site)
+        if u:
+            pu = urllib.parse.urlparse(u)
+            return f"{pu.scheme}://{pu.hostname}/"
+    raise ValueError(f"no address known for {site} yet")
+
+
+def service_cookie_urls(site: str) -> list[str]:
+    if site in SERVICE_AUTH:
+        return SERVICE_AUTH[site][1]
+    return [service_home(site).rstrip("/")]
 
 
 # --- Episode list (details view) -----------------------------------------------
@@ -2174,6 +2272,67 @@ class Api(BaseHTTPRequestHandler):
                 UI_HOOKS["open_watch"](show["id"], ep if ep not in (None, "") else None)
             return {"url": url}
 
+        if path == "/api/stream_services":
+            srcs = stream_sources()
+            counts, eps = {}, set()
+            for sh in STORE.shows():
+                sl = sh.get("stream_links") or {}
+                for site in set(sl.get("series") or {}) | set(sl.get("episodes") or {}):
+                    counts[site] = counts.get(site, 0) + 1
+                eps.update(k for k, v in (sl.get("episodes") or {}).items() if v)
+            known = {x["site"] for x in srcs}
+            extra = [{"site": k, "icon": "", "color": "#6f6458"} for k in counts if k not in known]
+            return {"services": [{**x, "count": counts.get(x["site"], 0), "episodes": x["site"] in eps,
+                                  "status": bool((SERVICE_AUTH.get(x["site"]) or (0, 0, None))[2])} for x in srcs + extra],
+                    "pending": sum(1 for sh in STORE.shows() if sh.get("anilist_id") and not sh.get("stream_links"))}
+
+        if path == "/api/stream_links":
+            show = STORE.get_show(str(b.get("id") or ""))
+            if not show:
+                raise ApiError("show not found")
+            try:
+                return stream_links(show, force=bool(b.get("force")))
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                raise ApiError(f"Couldn't reach AniList: {e}")
+
+        if path == "/api/stream_open":
+            show = STORE.get_show(str(b.get("id") or ""))
+            site = str(b.get("site") or "")
+            if not show or not site:
+                raise ApiError("show not found")
+            sl = show.get("stream_links") or {}
+            ep = b.get("ep")
+            url = None
+            if ep is not None:
+                url = ((sl.get("episodes") or {}).get(site) or {}).get(str(fmt_ep(float(ep))))
+            url = url or (sl.get("series") or {}).get(site)
+            if not url:
+                raise ApiError(f"No {site} link for this show")
+            if STORE.settings.get("watch_open_in") == "browser" or "open_watch" not in UI_HOOKS:
+                os.startfile(url)
+            else:
+                # links use season numbering; the watch window counts like release names (offset added)
+                rel = float(ep) + float(show.get("watch_offset") or 0) if ep is not None else None
+                UI_HOOKS["open_watch"](show["id"], rel, direct=url, service=site)
+            return {"url": url}
+
+        if path in ("/api/stream_signin", "/api/stream_signout", "/api/stream_status"):
+            site = str(b.get("site") or "")
+            if "cookies" not in UI_HOOKS:
+                raise ApiError("only available in the app window")
+            if path == "/api/stream_status":
+                return {k: UI_HOOKS["cookies"]("status", k) for k in (b.get("sites") or []) if k in SERVICE_AUTH}
+            try:
+                home = service_home(site)
+            except ValueError as e:
+                raise ApiError(str(e))
+            if path == "/api/stream_signin":
+                UI_HOOKS["open_watch"](None, None, direct=home, service=site)
+                return {"ok": True}
+            n = UI_HOOKS["cookies"]("signout", site)
+            activity(f"Signed out of {site} in the watch window ({n} cookies removed)")
+            return {"ok": True, "removed": n}
+
         if path == "/api/settings":
             with STORE.lock:
                 if "settings" in b:
@@ -2392,8 +2551,9 @@ def same_site(host: str, allowed: str) -> bool:
 
 
 class WatchSession:
-    def __init__(self, show_id: str, ep):
+    def __init__(self, show_id: str | None, ep, direct: str | None = None, service: str | None = None):
         self.show_id, self.ep = show_id, ep
+        self.direct, self.service = direct, service  # an official service's page instead of the watch link
         self.window = None
         self.allowed = ""
         self.fullscreen = False
@@ -2405,21 +2565,32 @@ class WatchSession:
         self.blocked = {"requests": 0, "popups": 0, "redirects": 0}
 
     def show(self) -> dict:
-        return STORE.get_show(self.show_id) or {}
+        return (STORE.get_show(self.show_id) if self.show_id else None) or {}
+
+    def blocking(self) -> bool:
+        """Ad blocking applies to watch links only: official services need their own scripts and sign-in pages."""
+        return bool(STORE.settings.get("adblock", True)) and not self.direct
 
     def url(self) -> str:
+        if self.direct:
+            self.allowed = ""
+            return self.direct
         u = watch_url(self.show(), self.ep)
         self.allowed = base_domain(urllib.parse.urlparse(u).hostname or "")
         return u
 
     def title(self) -> str:
+        if self.direct and not self.show_id:
+            return f"{self.service} — sign in"
         name = self.show().get("title_english") or self.show().get("title") or "Anime"
+        if self.service:
+            name = f"{name} on {self.service}"
         return f"{name} — Episode {watch_episode_number(self.show(), self.ep)}" if self.ep is not None else name
 
     def episode_from_url(self, u: str):
         """The player's own next/prev buttons change the URL; read the episode back out of it."""
         tpl = (STORE.settings.get("watch_episode_template") or "").strip()
-        if "{episode}" not in tpl:
+        if self.direct or "{episode}" not in tpl:
             return None
         strip = lambda x: re.sub(r"^https?://(www\.)?", "", x, flags=re.I)
         tpl, u = strip(tpl), strip(u or "")
@@ -2464,10 +2635,13 @@ class WatchApi:
             "adblock": bool(STORE.settings.get("adblock", True)),
             "pinned": s.on_top, "fullscreen": s.fullscreen,
             "next_ep": sh.get("next_airing_ep"), "next_at": nxt,
+            "service": s.service or "",
         }
 
     def step(self, delta):
         s = self._s
+        if s.direct:
+            return {"ok": False, "msg": f"Use {s.service}'s own next / previous buttons"}
         if s.ep is None:
             return {"ok": False, "msg": "Pick an episode first"}
         new = float(s.ep) + int(delta)
@@ -2512,6 +2686,36 @@ class WatchApi:
             UI_HOOKS["show_window"]()
         return True
 
+    def player_keys(self, letter):
+        """Press Ctrl+Alt+Shift+D for real: Netflix's stream stats ignore keyboard events made up by page
+        scripts. The watch window is in front (its toolbar was just clicked). (Ctrl+Alt+Shift+S, the old
+        bitrate menu, no longer does anything as of Nov 2026.)"""
+        letter = str(letter or "").upper()
+        if letter != "D" or self._s.service != "Netflix":
+            return False
+        import ctypes
+        user32 = ctypes.windll.user32
+        mods = (0x11, 0x12, 0x10)  # ctrl, alt, shift
+
+        def press():
+            time.sleep(0.3)
+            for k in mods:
+                user32.keybd_event(k, 0, 0, 0)
+            user32.keybd_event(ord(letter), 0, 0, 0)
+            user32.keybd_event(ord(letter), 0, 2, 0)
+            for k in reversed(mods):
+                user32.keybd_event(k, 0, 2, 0)
+        threading.Thread(target=press, daemon=True).start()
+        return True
+
+    def go(self, url):
+        """Navigate within the service's own site (e.g. Netflix's playback settings)."""
+        u = str(url or "")
+        if self._s.service == "Netflix" and re.match(r"https://www\.netflix\.com/", u):
+            self._s.window.load_url(u)
+            return True
+        return False
+
     def set_adblock(self, on):
         with STORE.lock:
             STORE.settings["adblock"] = bool(on)
@@ -2537,7 +2741,7 @@ def install_watch_hooks() -> None:
 
     def on_req(self, sender, args):
         sess = sess_of(self)
-        if sess and STORE.settings.get("adblock", True):
+        if sess and sess.blocking():
             try:
                 host = urllib.parse.urlparse(str(args.Request.Uri)).hostname or ""
                 if is_ad_host(host):
@@ -2552,8 +2756,8 @@ def install_watch_hooks() -> None:
 
     def on_new(self, sender, args):
         sess = sess_of(self)
-        if not sess:
-            return orig_new(self, sender, args)
+        if not sess or sess.direct:
+            return orig_new(self, sender, args)  # official services: sign-in pop-ups must work
         args.Handled = True  # never open pop-up windows from the watch page
         if STORE.settings.get("adblock", True):
             sess.blocked["popups"] += 1
@@ -2564,7 +2768,7 @@ def install_watch_hooks() -> None:
 
     def on_nav(self, sender, args):
         sess = sess_of(self)
-        if sess and STORE.settings.get("adblock", True):
+        if sess and sess.blocking():
             try:
                 host = urllib.parse.urlparse(str(args.Uri)).hostname or ""
                 if host and not same_site(host, sess.allowed):
@@ -2683,6 +2887,7 @@ def main() -> int:
     WATCHER = Watcher()
     WATCHER.start()
     threading.Thread(target=library_loop, daemon=True).start()
+    threading.Thread(target=stream_links_loop, daemon=True).start()
     unmatched = [x["id"] for x in STORE.shows() if not x.get("anilist_id") and x.get("needs_review")]
     if unmatched:
         threading.Thread(target=_match_imported, args=(unmatched,), daemon=True).start()
@@ -2746,18 +2951,19 @@ def main() -> int:
         except Exception as e:
             log.warning(f"Couldn't clear browser cache: {e}")
 
-    def open_watch(show_id, ep):
-        """Open (or reuse) the watch window for a show / episode."""
+    def open_watch(show_id, ep, direct=None, service=None):
+        """Open (or reuse) the watch window for a show / episode, or for an official service's page."""
         sess = next(iter(WATCH_SESSIONS.values()), None)
         if sess and sess.window:
             sess.show_id, sess.ep = show_id, (fmt_ep(float(ep)) if ep is not None else None)
+            sess.direct, sess.service = direct, service
             sess.reset()
             sess.window.set_title(sess.title())
             sess.window.load_url(sess.url())
             sess.window.show()
             sess.window.restore()
             return
-        sess = WatchSession(show_id, fmt_ep(float(ep)) if ep is not None else None)
+        sess = WatchSession(show_id, fmt_ep(float(ep)) if ep is not None else None, direct, service)
         url = sess.url()
         win = webview.create_window(sess.title(), url, js_api=WatchApi(sess), width=1280, height=780,
                                     min_size=(640, 400), background_color="#000000")
@@ -2776,8 +2982,53 @@ def main() -> int:
             clear_web_cache("watch window closed")
         win.events.closed += on_watch_closed
 
+    def cookies(op, site):
+        """Sign-in state of a streaming service in the shared WebView2 profile: "status" -> True/False/None,
+        "signout" -> number of cookies removed. Runs the WebView2 calls on the UI thread."""
+        from System import Action
+        try:
+            urls = service_cookie_urls(site)
+        except ValueError:
+            return None if op == "status" else 0
+        form = window.native
+        box = {}
+
+        # WebView2 objects (cookies included) may only be touched on the UI thread: reading a cookie's
+        # name from this thread blocks forever. So: start on the UI thread, wait here, read and delete there.
+        def start():
+            cm = form.browser.webview.CoreWebView2.CookieManager
+            box["cm"] = cm
+            box["tasks"] = [cm.GetCookiesAsync(u) for u in urls]
+
+        def collect():
+            uniq = {}
+            for t in box["tasks"]:
+                if t.IsCompleted and not t.IsFaulted:
+                    for c in t.Result:
+                        uniq[(str(c.Name), str(c.Domain), str(c.Path))] = c
+            box["found"] = uniq
+            if op == "signout":
+                for c in uniq.values():
+                    box["cm"].DeleteCookie(c)
+        try:
+            form.Invoke(Action(start))
+            end = time.time() + 5
+            while not all(t.IsCompleted for t in box["tasks"]) and time.time() < end:
+                time.sleep(0.05)
+            form.Invoke(Action(collect))
+        except Exception as e:
+            log.warning(f"Cookie check for {site} failed: {e}")
+            return None if op == "status" else 0
+        keys = box.get("found") or {}
+        if op == "status":
+            name = SERVICE_AUTH[site][2] if site in SERVICE_AUTH else None
+            return any(k[0] == name for k in keys) if name else None
+        if op == "names":
+            return sorted(f"{n}@{d}" for n, d, _ in keys)
+        return len(keys)
+
     UI_HOOKS.update(show_window=show_window, pick_file=pick_file, pick_exe=pick_exe, pick_folder=pick_folder,
-                    open_watch=open_watch)
+                    open_watch=open_watch, cookies=cookies)
 
     def on_closing():
         if not quitting["v"] and STORE.settings.get("close_to_tray", True):
