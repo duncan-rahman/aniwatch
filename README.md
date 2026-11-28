@@ -86,6 +86,11 @@ The key is stored only in your local settings.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Team roles and the privacy policy are in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).

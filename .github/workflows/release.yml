@@ -21,6 +21,14 @@ jobs:
           python-version: "3.13"
           cache: pip
 
+      - name: Check the tag matches APP_VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $v = [regex]::Match((Get-Content app.py -Raw), 'APP_VERSION = "([\d.]+)"').Groups[1].Value
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          if ($v -ne $tag -and $v -ne "$tag.0") { throw "Tag ${{ github.ref_name }} doesn't match APP_VERSION $v in app.py" }
+
       - name: Build exe
         shell: pwsh
         run: ./build.ps1 -NoVenv
@@ -55,7 +63,9 @@ jobs:
 
           Your list and settings are stored in ``%APPDATA%\AnimeWatcher``.
 
-          Windows SmartScreen may warn on first run because the exe isn't code-signed. Choose *More info → Run anyway*.
+          Windows SmartScreen may warn on first run. Choose *More info → Run anyway*.
+
+          **Code signing policy:** see [CODE_SIGNING_POLICY.md](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md).
           "@
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
