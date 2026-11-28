@@ -182,6 +182,10 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview div b{color:var(--green);min-width:52px}
 .preview .msg{color:var(--mut)}
 .preview.tall{max-height:420px}
+.preview .pvbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px 6px 12px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.preview .pvbar span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.preview .pvbar button{all:unset;cursor:pointer;font-size:12.5px;padding:3px 10px;border-radius:4px;color:var(--ink,#2f2924)}
+.preview .pvbar button:hover,.preview .pvbar button:focus-visible{background:#0000000f}
 .preview .sug{display:block;padding:10px 12px 4px;border:0}
 .preview .sug h4{margin:2px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
 .preview .sug .hint{display:block;margin:0 0 6px;font-size:12px}
@@ -1022,8 +1026,11 @@ async function runPreview(btn, box, ctx){
   const titles = [...new Set([title, ...(ctx.titles || [])].filter(Boolean))];
   btn.disabled = true; box.classList.remove("tall"); box.classList.add("on"); box.innerHTML = `<div class="msg">Searching…</div>`;
   let r = null;
-  try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = previewHtml(r) }
-  catch(e){ box.innerHTML = `<div class="msg">${esc(e.message)}</div>` }
+  const bar = `<div class="pvbar"><span>Search results</span><button type="button" data-pvclose aria-label="Hide search results">✕ Hide</button></div>`;
+  try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = bar + previewHtml(r) }
+  catch(e){ box.innerHTML = bar + `<div class="msg">${esc(e.message)}</div>` }
+  const hide = box.querySelector("[data-pvclose]");
+  if(hide) hide.onclick = () => { box.classList.remove("on", "tall"); box.innerHTML = ""; btn.focus() };
   btn.disabled = false;
   if(r && !r.releases.length && !(r.errors || []).length) suggestGroups(box, ctx, titles);
   else if(r && r.releases.length){
@@ -1110,7 +1117,6 @@ function openShow(id){
       <label class="f">Watch episode offset<input id="e_off" type="number" step="1" value="${s.watch_offset||0}"><span class="hint">Subtracted from the episode number for watch links (e.g. 48 if ep 57 is season 3 ep 9).</span></label>
       <label class="chk full"><input type="checkbox" id="e_paused" ${s.paused?"checked":""}> Pause tracking (don't check for new episodes)</label>
     </div>
-    <div class="preview" id="e_prev"></div>
     <div class="err" id="e_err"></div>
     <div class="bar">
       <button class="btn red" id="e_save">Save</button>
@@ -1122,7 +1128,8 @@ function openShow(id){
       <span class="spacer"></span>
       <button class="btn danger" id="e_del">Remove</button>
     </div>
-    <div class="hist"><h3>${trackOnly() ? "Episodes found" : "Downloads"}</h3>${(s.history||[]).map(h => `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span><span>${ago(h.at)}</span>${s.can_watch ? `<button class="mini" data-hwatch="${h.ep}" aria-label="Watch episode ${h.ep}">${PLAY}&nbsp;Watch</button>` : ""}</div>`).join("") || '<div class="hint">None yet.</div>'}</div>
+    <div class="preview" id="e_prev"></div>
+    <div class="hist"><h3>${trackOnly() ? "Episodes found" : "Downloads"}</h3>${(s.history||[]).map(h => h.pack ? `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span><span>${ago(h.at)}</span></div>` : `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span><span>${ago(h.at)}</span>${s.can_watch ? `<button class="mini" data-hwatch="${h.ep}" aria-label="Watch episode ${h.ep}">${PLAY}&nbsp;Watch</button>` : ""}</div>`).join("") || '<div class="hint">None yet.</div>'}</div>
   </div>`;
   $("#ov").classList.add("open"); $("#ov").scrollTop = 0;
   const tab = which => { const eps = which === "eps";
@@ -1231,8 +1238,8 @@ function addStep2(m){
       <label class="f">Release group<select id="a_group">${groupOptions("")}</select></label>
       <label class="f">Already have up to episode<input id="a_ep" type="number" min="0" value="0"><span class="hint">0 grabs every episode that's out.</span></label>
     </div>
-    <div class="preview" id="a_prev"></div>
-    <div class="bar"><button class="btn red" id="a_add">Add…</button><button class="btn" id="a_test">Test search</button></div>`;
+    <div class="bar"><button class="btn red" id="a_add">Add…</button><button class="btn" id="a_test">Test search</button></div>
+    <div class="preview" id="a_prev"></div>`;
   $("#a_test").onclick = () => runPreview($("#a_test"), $("#a_prev"), {btn: $("#a_test"), titleEl: $("#a_title"), groupEl: $("#a_group"), titles: alts});
   $("#a_add").onclick = async () => {
     const dl = await askDownload(m.title_english || m.title); if(dl === null) return;

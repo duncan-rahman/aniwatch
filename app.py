@@ -86,10 +86,22 @@ class AppendFileHandler(logging.Handler):
                 pass  # no file yet, or another process has it open: just append
             with open(self.path, "a", encoding="utf-8") as f:
                 f.write(line)
-        except Exception:
-            self.handleError(record)
+        except Exception as e:
+            # windowed exe: there is no stderr, so a failing log would be invisible. Remember why and say so
+            # once in the in-app Activity feed (which doesn't depend on the file).
+            first = LOG_STATE["error"] is None
+            LOG_STATE["error"] = f"{type(e).__name__}: {e}"
+            LOG_STATE["failures"] += 1
+            if first:
+                try:
+                    _activity_add(f"Couldn't write the log file ({LOG_STATE['error']})", "warn", None)
+                except Exception:
+                    pass
+        else:
+            LOG_STATE["writes"] += 1
 
 
+LOG_STATE = {"error": None, "failures": 0, "writes": 0}
 _fh = AppendFileHandler(LOG_PATH)
 _fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
 log.addHandler(_fh)
@@ -103,8 +115,12 @@ _activity_lock = threading.Lock()
 
 def activity(msg: str, level: str = "info", show_id: str | None = None) -> None:
     """Log to file and to the in-app activity feed."""
-    global _activity_seq
     getattr(log, "error" if level == "error" else "warning" if level == "warn" else "info")(msg)
+    _activity_add(msg, level, show_id)
+
+
+def _activity_add(msg: str, level: str, show_id: str | None) -> None:
+    global _activity_seq
     with _activity_lock:
         _activity_seq += 1
         ACTIVITY.append({"seq": _activity_seq, "at": time.time(), "level": level, "msg": msg, "show_id": show_id})
@@ -650,7 +666,9 @@ def suggest_releases(titles: list[str]) -> dict:
         res_ok = not res or res in it["title"].lower()
         if c["pack"]:
             key = secrets.token_urlsafe(8)
-            SUGGEST_CACHE[key] = it
+            rm = _RANGE_RE.search(it["title"])
+            rng = [int(x) for x in re.findall(r"\d+", rm.group(0))][:2] if rm else None
+            SUGGEST_CACHE[key] = {**it, "_season": c["season"], "_range": rng}
             packs.append({"key": key, "group": c["group"], "title": it["title"], "size": it.get("size", ""),
                           "seeders": it.get("seeders"), "published": it.get("published"), "res_ok": res_ok})
             continue
@@ -1280,6 +1298,10 @@ def episode_list(show: dict, lo: int | None = None, names: bool = False) -> dict
     got = set()
     for h in show.get("history") or []:
         if h.get("tracked"):
+            continue
+        if h.get("pack"):
+            if h.get("last"):
+                got.update(range(int(h.get("first") or 1), int(h["last"]) + 1))
             continue
         try:
             got.add(int(round(float(h.get("ep")) - off)))
@@ -2048,9 +2070,27 @@ class Api(BaseHTTPRequestHandler):
                 how = hand_off(item)
             except Exception as e:
                 raise ApiError(f"Couldn't open the torrent: {e}")
+            if show:
+                lo, hi = item.get("_range") or (1, show.get("total_episodes"))
+                with STORE.lock:
+                    show["last_download_at"] = time.time()
+                    show.setdefault("history", []).insert(0, {
+                        "ep": None, "pack": True, "season": item.get("_season") or 1, "first": lo, "last": hi,
+                        "title": item["title"], "site": item.get("site"), "at": time.time()})
+                    del show["history"][50:]
+                    # don't fetch those episodes again one by one
+                    if hi:
+                        off = float(show.get("watch_offset") or 0)
+                        show["last_episode"] = fmt_ep(max(float(show.get("last_episode") or 0), hi + off))
+                    STORE.save()
             activity(f"{show['title'] if show else 'Pack'}: sent {item['title']} to torrent app ({how})",
                      show_id=show["id"] if show else None)
             return {"ok": True, "how": how}
+
+        if path == "/api/log_status":
+            return {"path": str(LOG_PATH), **LOG_STATE, "disabled": log.disabled,
+                    "handlers": [type(h).__name__ for h in log.handlers],
+                    "manager_disable": logging.root.manager.disable, "level": log.level}
 
         if path == "/api/shows":
             meta = meta_from_link(b["mal_url"]) if (b.get("mal_url") or "").strip() else None
