@@ -152,6 +152,9 @@ DEFAULT_SETTINGS = {
     "tmdb_api_key": "",        # optional, the user's own TMDB key: episode names when AniList has none
     "library_dirs": [],        # folders scanned for downloaded episode files (play them from the app)
     "streaming_services": [],  # AniList streaming services (by site name) whose buttons show on shows
+    "anilist_client_id": "",   # AniList API client for "Connect AniList" (empty = the one built into the app)
+    "anilist_push": True,      # send watched progress to the connected AniList account
+    "anilist_pull": True,      # bring in progress from AniList (episodes watched elsewhere)
 }
 
 
@@ -1329,7 +1332,8 @@ def _anilist_names_for(c: dict, count: int) -> dict:
     return n
 
 
-def episode_list(show: dict, lo: int | None = None, names: bool = False) -> dict:
+def aired_count(show: dict) -> int:
+    """Episodes out so far, in the season's own numbering (what the episode list and AniList count)."""
     off = float(show.get("watch_offset") or 0)
     nxt, nxt_at = show.get("next_airing_ep"), show.get("next_airing_at")
     upcoming = bool(nxt and nxt_at and nxt_at > time.time())
@@ -1341,6 +1345,14 @@ def episode_list(show: dict, lo: int | None = None, names: bool = False) -> dict
         aired = total
     elif total:
         aired = min(aired, total)  # release numbering past the end = offset not set yet
+    return aired
+
+
+def episode_list(show: dict, lo: int | None = None, names: bool = False) -> dict:
+    nxt, nxt_at = show.get("next_airing_ep"), show.get("next_airing_at")
+    upcoming = bool(nxt and nxt_at and nxt_at > time.time())
+    off = float(show.get("watch_offset") or 0)
+    aired, total = aired_count(show), show.get("total_episodes")
     count = max(total or 0, aired + (1 if upcoming else 0), aired)
     if lo is None:  # default: the range holding the latest episode
         lo = ((max(aired, 1) - 1) // EP_RANGE) * EP_RANGE + 1 if count > EP_RANGE else 1
@@ -1419,7 +1431,7 @@ def episode_list(show: dict, lo: int | None = None, names: bool = False) -> dict
         eps.append({"n": n, "at": dates.get(str(n)), "aired": n <= aired or n in local,
                     "downloaded": n in got or n in local, "local": n in local,
                     "name": nm[0], "thumb": nm[1]})
-    return {"count": count, "aired": aired, "lo": lo, "hi": hi, "range": EP_RANGE, "offset": off,
+    return {"count": count, "aired": aired, "total": total or None, "lo": lo, "hi": hi, "range": EP_RANGE, "offset": off,
             "next_ep": nxt if upcoming else None, "next_at": nxt_at if upcoming else None,
             "has_names": bool(ep_names), "names_source": names_src if ep_names else "",
             "tmdb_key": bool(tmdb_key()), "eps": eps}
@@ -2053,6 +2065,341 @@ TOKEN = secrets.token_urlsafe(24)
 UI_HOOKS: dict = {}  # filled by the GUI: show_window, pick_file
 
 
+# --- Watched episodes and the AniList account ------------------------------------------
+# Watched marks live on each show as "watched": [episode numbers], in the season's own numbering
+# (the episode list's numbers, which are also AniList's). AniList keeps one number per show, your
+# progress, so the app sends "watched up to N" (the last episode with every one before it watched),
+# and Completed once every episode of a finished show is watched.
+
+ANILIST_CLIENT_ID = "58453"  # the app's own AniList API client (public id, not a secret; anilist.co/settings/developer)
+ANILIST_PIN_URL = "https://anilist.co/api/v2/oauth/pin"  # the redirect URL registered for that client
+ANILIST_TOKEN_PATH = DATA_DIR / "anilist_token.bin"  # encrypted with Windows DPAPI (this user only)
+
+
+def watched_set(show: dict) -> set:
+    return {int(x) for x in show.get("watched") or [] if float(x).is_integer()}
+
+
+def watched_upto(show: dict) -> int:
+    w, n = watched_set(show), 0
+    while n + 1 in w:
+        n += 1
+    return n
+
+
+def watch_summary(show: dict) -> dict:
+    w, aired, total = watched_set(show), aired_count(show), show.get("total_episodes") or 0
+    upto = watched_upto(show)
+    finished = show.get("status") == "Finished Airing"
+    fully = bool(finished and aired and upto >= aired)
+    caught = bool(not fully and aired and upto >= aired)
+    return {"aired": aired, "total": total, "count": len([n for n in w if n <= max(aired, total)]),
+            "upto": upto, "fully": fully, "caught": caught}
+
+
+def set_watched(show: dict, eps, on: bool, sync: bool = True) -> int:
+    """Mark episodes watched (on) or unwatched. Returns how many changed."""
+    with STORE.lock:
+        w = watched_set(show)
+        before = len(w)
+        w = (w | set(eps)) if on else (w - set(eps))
+        show["watched"] = sorted(w)
+        changed = abs(len(w) - before)
+        if changed:
+            STORE.save()
+    if changed and sync:
+        anilist_queue_push(show["id"])
+    return changed
+
+
+class _Blob(ctypes.Structure):
+    _fields_ = [("cbData", ctypes.c_uint32), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+def _dpapi(data: bytes, protect: bool) -> bytes:
+    """Encrypt / decrypt with the Windows user's own key (CryptProtectData), so the AniList key in the data
+    folder is useless if copied to another PC or user."""
+    buf = ctypes.create_string_buffer(data, len(data))
+    src, out = _Blob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), _Blob()
+    crypt = ctypes.windll.crypt32
+    fn = crypt.CryptProtectData if protect else crypt.CryptUnprotectData
+    if not fn(ctypes.byref(src), None, None, None, None, 0x1, ctypes.byref(out)):  # 0x1 = no UI
+        raise OSError("Windows couldn't " + ("protect" if protect else "read") + " the AniList key")
+    try:
+        return ctypes.string_at(out.pbData, out.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(ctypes.cast(out.pbData, ctypes.c_void_p))
+
+
+_al_token = {"v": None, "loaded": False}
+AL_STATE = {"connecting": False, "message": "", "sync_at": None, "sync_text": "", "error": ""}
+_al_push: set = set()
+_al_wake = threading.Event()
+
+
+def anilist_token() -> str | None:
+    if not _al_token["loaded"]:
+        _al_token["loaded"] = True
+        try:
+            _al_token["v"] = _dpapi(ANILIST_TOKEN_PATH.read_bytes(), False).decode() or None
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log.warning(f"AniList key unreadable: {e}")
+    return _al_token["v"]
+
+
+def anilist_save_token(tok: str | None) -> None:
+    _al_token.update(v=tok, loaded=True)
+    if tok:
+        ANILIST_TOKEN_PATH.write_bytes(_dpapi(tok.encode(), True))
+    else:
+        ANILIST_TOKEN_PATH.unlink(missing_ok=True)
+
+
+def anilist_client_id() -> str:
+    return str(STORE.settings.get("anilist_client_id") or ANILIST_CLIENT_ID or "").strip()
+
+
+class AniListAuthError(Exception):
+    pass
+
+
+def anilist_disconnect(why: str = "") -> None:
+    anilist_save_token(None)
+    with STORE.lock:
+        STORE.data["anilist_user"] = None
+        STORE.save()
+    AL_STATE.update(sync_at=None, sync_text="", error=why)
+    if why:
+        activity(f"AniList: {why}", "warn")
+
+
+def anilist_user_query(query: str, variables: dict | None = None) -> dict:
+    """An AniList request made as the connected user."""
+    global _al_last
+    tok = anilist_token()
+    if not tok:
+        raise AniListAuthError("AniList isn't connected")
+    for attempt in range(3):
+        with _al_lock:
+            wait = 0.8 - (time.time() - _al_last)
+            if wait > 0:
+                time.sleep(wait)
+            _al_last = time.time()
+        req = urllib.request.Request("https://graphql.anilist.co", data=json.dumps(
+            {"query": query, "variables": variables or {}}).encode(), headers={
+            "User-Agent": USER_AGENT, "Content-Type": "application/json", "Accept": "application/json",
+            "Authorization": "Bearer " + tok})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                js = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                body = json.loads(e.read() or b"{}")
+            except ValueError:
+                body = {}
+            msg = "; ".join(x.get("message", "") for x in body.get("errors") or []) or f"HTTP {e.code}"
+            if e.code == 401 or "invalid token" in msg.lower() or "unauthorized" in msg.lower():
+                anilist_disconnect("the AniList sign-in has expired or was revoked. Connect again in Settings.")
+                raise AniListAuthError("AniList sign-in expired")
+            if e.code == 429 and attempt < 2:
+                time.sleep(int(e.headers.get("Retry-After") or 30))
+                continue
+            raise ValueError(f"AniList: {msg}")
+        if js.get("errors"):
+            raise ValueError("AniList: " + "; ".join(x.get("message", "") for x in js["errors"]))
+        return js.get("data") or {}
+    raise ValueError("AniList is busy; try again in a minute")
+
+
+def anilist_connected() -> bool:
+    return bool(anilist_token() and STORE.data.get("anilist_user"))
+
+
+def anilist_finish_connect(tok: str) -> dict:
+    anilist_save_token(tok)
+    try:
+        v = anilist_user_query("query{Viewer{id name avatar{medium} siteUrl}}").get("Viewer") or {}
+    except Exception:
+        anilist_save_token(None)
+        raise
+    user = {"id": v.get("id"), "name": v.get("name"), "avatar": (v.get("avatar") or {}).get("medium"),
+            "url": v.get("siteUrl")}
+    with STORE.lock:
+        STORE.data["anilist_user"] = user
+        STORE.save()
+    activity(f"Connected AniList account {user['name']}")
+    return user
+
+
+def anilist_push_show(show: dict) -> bool:
+    """Send one show's progress (and Completed) to AniList."""
+    if not show.get("anilist_id"):
+        return False
+    sm = watch_summary(show)
+    p = sm["upto"]
+    on_list = bool(show.get("al_progress") or show.get("al_status"))
+    status = "COMPLETED" if sm["fully"] else "CURRENT" if p > 0 else "PLANNING" if on_list else None
+    if status is None:
+        return False  # nothing watched here and not on your AniList list: leave AniList alone
+    if p == show.get("al_progress") and status == show.get("al_status"):
+        return False
+    q = ("mutation($m:Int,$p:Int" + (",$s:MediaListStatus" if status else "") + "){SaveMediaListEntry(mediaId:$m,progress:$p"
+         + (",status:$s" if status else "") + "){progress status}}")
+    v = {"m": int(show["anilist_id"]), "p": p}
+    if status:
+        v["s"] = status
+    r = anilist_user_query(q, v).get("SaveMediaListEntry") or {}
+    with STORE.lock:
+        show["al_progress"], show["al_status"] = r.get("progress", p), r.get("status", status)
+        STORE.save()
+    log.info(f"AniList: {show.get('title')} progress {p}" + (f", {status}" if status else ""))
+    return True
+
+
+def anilist_pull() -> dict:
+    """Bring AniList progress into the app (only ever adds watched marks) and send up anything that's ahead here."""
+    user = STORE.data.get("anilist_user") or {}
+    data = anilist_user_query("query($u:Int){MediaListCollection(userId:$u,type:ANIME){lists{entries{mediaId progress status}}}}",
+                              {"u": user.get("id")})
+    remote = {}
+    for lst in (data.get("MediaListCollection") or {}).get("lists") or []:
+        for e in lst.get("entries") or []:
+            remote[e["mediaId"]] = (int(e.get("progress") or 0), e.get("status"))
+    matched = updated = pushed = 0
+    pull, push = STORE.settings.get("anilist_pull", True), STORE.settings.get("anilist_push", True)
+    for show in list(STORE.shows()):
+        aid = show.get("anilist_id")
+        if not aid:
+            continue
+        p, st = remote.get(int(aid), (0, None))
+        if int(aid) in remote:
+            matched += 1
+        with STORE.lock:
+            show["al_progress"], show["al_status"] = (p, st) if int(aid) in remote else (0, None)
+        target = p
+        if st == "COMPLETED":
+            target = max(p, show.get("total_episodes") or 0, aired_count(show))
+        if pull and target > watched_upto(show):
+            if set_watched(show, range(1, target + 1), True, sync=False):
+                updated += 1
+        if push and watched_upto(show) > p:
+            try:
+                pushed += anilist_push_show(show)
+            except ValueError as e:
+                log.warning(f"AniList push for {show.get('title')}: {e}")
+    with STORE.lock:
+        STORE.save()
+    return {"matched": matched, "updated": updated, "pushed": pushed}
+
+
+def anilist_sync(manual: bool = False) -> None:
+    if not anilist_connected():
+        return
+    try:
+        r = anilist_pull()
+        bits = [f"{r['matched']} shows matched"]
+        if r["updated"]:
+            bits.append(f"{r['updated']} updated from AniList")
+        if r["pushed"]:
+            bits.append(f"{r['pushed']} sent to AniList")
+        AL_STATE.update(sync_at=time.time(), sync_text=" · ".join(bits), error="")
+        if manual or r["updated"] or r["pushed"]:
+            activity("AniList sync: " + ", ".join(bits))
+    except AniListAuthError:
+        pass
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        AL_STATE["error"] = str(e)
+        log.warning(f"AniList sync: {e}")
+
+
+def anilist_queue_push(show_id: str) -> None:
+    if anilist_connected() and STORE.settings.get("anilist_push", True):
+        _al_push.add(show_id)
+        _al_wake.set()
+
+
+def anilist_loop() -> None:
+    """Pushes watched changes as they happen (a couple of seconds after the last click) and syncs every 30 min."""
+    time.sleep(15)
+    next_sync = 0.0
+    while True:
+        if time.time() >= next_sync:
+            anilist_sync()
+            next_sync = time.time() + 30 * 60
+        _al_wake.wait(timeout=60)
+        if _al_wake.is_set():
+            time.sleep(2)  # let a run of clicks settle
+            _al_wake.clear()
+        while _al_push:
+            show = STORE.get_show(_al_push.pop())
+            if show and anilist_connected():
+                try:
+                    anilist_push_show(show)
+                    AL_STATE.update(sync_at=time.time(), error="")
+                except AniListAuthError:
+                    _al_push.clear()
+                except (urllib.error.URLError, OSError, ValueError) as e:
+                    AL_STATE["error"] = str(e)
+                    activity(f"Couldn't update {show.get('title')} on AniList: {e}", "warn", show_id=show["id"])
+
+
+def anilist_status() -> dict:
+    return {"client_id": bool(anilist_client_id()), "built_in": bool(ANILIST_CLIENT_ID),
+            "connected": anilist_connected(), "user": STORE.data.get("anilist_user") if anilist_connected() else None,
+            **AL_STATE}
+
+
+def anilist_import_candidates() -> list:
+    user = STORE.data.get("anilist_user") or {}
+    data = anilist_user_query("""query($u:Int){MediaListCollection(userId:$u,type:ANIME,status_in:[CURRENT,PLANNING,PAUSED,REPEATING]){
+        lists{entries{progress status media{id title{romaji english} coverImage{medium} episodes status format season seasonYear}}}}}""",
+                              {"u": user.get("id")})
+    have = {int(s["anilist_id"]) for s in STORE.shows() if s.get("anilist_id")}
+    out = []
+    for lst in (data.get("MediaListCollection") or {}).get("lists") or []:
+        for e in lst.get("entries") or []:
+            m = e.get("media") or {}
+            if not m.get("id") or m["id"] in have:
+                continue
+            t = m.get("title") or {}
+            out.append({"id": m["id"], "title": t.get("english") or t.get("romaji") or "?", "romaji": t.get("romaji"),
+                        "cover": (m.get("coverImage") or {}).get("medium"), "episodes": m.get("episodes"),
+                        "media_status": m.get("status"), "format": m.get("format"),
+                        "season": " ".join(str(x).title() for x in (m.get("season"), m.get("seasonYear")) if x),
+                        "status": e.get("status"), "progress": e.get("progress") or 0})
+    order = {"CURRENT": 0, "REPEATING": 1, "PAUSED": 2, "PLANNING": 3}
+    out.sort(key=lambda x: (order.get(x["status"], 9), x["title"].lower()))
+    return out
+
+
+def anilist_import(ids: list) -> list:
+    """Add shows from the AniList list. They're added list-only (no torrent downloads; turn that on per show),
+    with episodes already out counted as had, so nothing old gets downloaded later either."""
+    entries = {e["id"]: e for e in anilist_import_candidates()}
+    added = []
+    for i in ids:
+        e = entries.get(int(i))
+        if not e:
+            continue
+        meta = anilist_meta(anilist_id=int(i))
+        if not meta:
+            continue
+        show = new_show(meta, search_title=meta.get("title", ""), group="", last_episode=0, download=False)
+        show["last_episode"] = fmt_ep(aired_count(show))
+        show["watched"] = list(range(1, int(e["progress"]) + 1))
+        show["al_progress"], show["al_status"] = int(e["progress"]), e["status"]
+        with STORE.lock:
+            STORE.shows().append(show)
+            STORE.save()
+        added.append(show["title"])
+        threading.Thread(target=lambda sh=show: (ensure_poster(sh), ensure_banner(sh)), daemon=True).start()
+    if added:
+        activity(f"Added {len(added)} shows from your AniList list (list only): " + ", ".join(added))
+    return added
+
+
 def public_state() -> dict:
     with STORE.lock:
         shows = [{k: v for k, v in s.items()} for s in STORE.shows()]
@@ -2073,6 +2420,9 @@ def public_state() -> dict:
             except OSError:
                 pass
         s["local_files"] = lf
+        s["w"] = watch_summary(s)
+        for k in ("al_progress", "al_status"):
+            s.pop(k, None)
     w = WATCHER
     with _activity_lock:
         act = list(ACTIVITY)[-80:]
@@ -2083,6 +2433,7 @@ def public_state() -> dict:
         "handlers": {"torrent": handler_for("torrent"), "magnet": handler_for("magnet")},
         "apps": detect_torrent_apps(),
         "library": library_status(),
+        "anilist": {"connected": anilist_connected(), "push": STORE.settings.get("anilist_push", True)},
     }
 
 
@@ -2340,6 +2691,57 @@ class Api(BaseHTTPRequestHandler):
             activity(f"Signed out of {site} in the watch window ({n} cookies removed)")
             return {"ok": True, "removed": n}
 
+        if path.startswith("/api/anilist/"):
+            op = path.rsplit("/", 1)[1]
+            if op == "status":
+                return anilist_status()
+            if op == "connect":
+                if "anilist_login" not in UI_HOOKS:
+                    raise ApiError("Connecting AniList needs the app window")
+                if b.get("client_id"):
+                    with STORE.lock:
+                        STORE.settings["anilist_client_id"] = str(b["client_id"]).strip()
+                        STORE.save()
+                cid = anilist_client_id()
+                if not re.fullmatch(r"\d+", cid):
+                    raise ApiError("Enter your AniList API client ID first (a number)")
+                if AL_STATE["connecting"]:
+                    return anilist_status()
+
+                def go():
+                    AL_STATE.update(connecting=True, error="", message="Waiting for AniList…")
+                    try:
+                        tok = UI_HOOKS["anilist_login"](cid)
+                        if tok:
+                            anilist_finish_connect(tok)
+                            AL_STATE["message"] = ""
+                            anilist_sync(manual=True)
+                        else:
+                            AL_STATE["message"] = "Connecting was cancelled"
+                    except Exception as e:
+                        AL_STATE.update(error=f"Couldn't connect: {e}", message="")
+                        log.warning(f"AniList connect: {e}")
+                    finally:
+                        AL_STATE["connecting"] = False
+                threading.Thread(target=go, daemon=True).start()
+                return anilist_status()
+            if op == "disconnect":
+                anilist_disconnect()
+                activity("Disconnected AniList. Watched marks stay on this PC.")
+                return anilist_status()
+            if op == "sync":
+                anilist_sync(manual=True)
+                return anilist_status()
+            if op == "list":
+                try:
+                    return {"entries": anilist_import_candidates()}
+                except AniListAuthError as e:
+                    raise ApiError(str(e))
+            if op == "import":
+                added = anilist_import(b.get("ids") or [])
+                return {"added": added}
+            raise ApiError("unknown AniList action")
+
         if path == "/api/settings":
             with STORE.lock:
                 if "settings" in b:
@@ -2462,6 +2864,17 @@ class Api(BaseHTTPRequestHandler):
             auto_watch_offset(show)
             threading.Thread(target=lambda: (ensure_poster(show), ensure_banner(show)), daemon=True).start()
             return show
+        if action == "watched":
+            on = b.get("on", True) is not False
+            if b.get("all"):
+                sm = watch_summary(show)
+                eps = range(1, max(sm["aired"], 1) + 1) if on else watched_set(show)
+            elif b.get("upto"):
+                eps = range(1, int(b["upto"]) + 1)
+            else:
+                eps = [int(x) for x in b.get("eps") or []]
+            n = set_watched(show, eps, on)
+            return {"changed": n, "watched": show.get("watched", []), "w": watch_summary(show)}
         if action == "episodes":
             lo = b.get("lo")
             return episode_list(show, int(lo) if lo not in (None, "") else None, bool(b.get("names")))
@@ -2934,6 +3347,7 @@ def main() -> int:
     WATCHER.start()
     threading.Thread(target=library_loop, daemon=True).start()
     threading.Thread(target=stream_links_loop, daemon=True).start()
+    threading.Thread(target=anilist_loop, daemon=True).start()
     unmatched = [x["id"] for x in STORE.shows() if not x.get("anilist_id") and x.get("needs_review")]
     if unmatched:
         threading.Thread(target=_match_imported, args=(unmatched,), daemon=True).start()
@@ -3186,8 +3600,38 @@ def main() -> int:
                 log.info(f"Netflix data usage per screen set to {want}")
             return {"value": now, "ok": now == want}
 
+    def anilist_login(client_id):
+        """AniList's own sign-in and approval page in a small window. AniList then shows its 'pin' page with the
+        key in the address (#access_token=...); the key is read from there and the window closes."""
+        url = ("https://anilist.co/api/v2/oauth/authorize?client_id=" + urllib.parse.quote(client_id)
+               + "&response_type=token")
+        w = webview.create_window("Connect AniList", url, width=560, height=820, min_size=(420, 600))
+        closed = {"v": False}
+        w.events.closed += lambda *_: closed.update(v=True)
+        end = time.time() + 900
+        try:
+            while time.time() < end and not closed["v"]:
+                time.sleep(0.6)
+                try:
+                    href = w.get_current_url() or ""
+                    if "access_token=" not in href:
+                        href = w.evaluate_js("location.href") or ""
+                except Exception:
+                    continue
+                m = re.search(r"[#&?]access_token=([^&]+)", href)
+                if m:
+                    return urllib.parse.unquote(m.group(1))
+            return None
+        finally:
+            if not closed["v"]:
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
+
     UI_HOOKS.update(show_window=show_window, pick_file=pick_file, pick_exe=pick_exe, pick_folder=pick_folder,
-                    open_watch=open_watch, cookies=cookies, netflix_pref=netflix_pref, devtools=devtools)
+                    open_watch=open_watch, cookies=cookies, netflix_pref=netflix_pref, devtools=devtools,
+                    anilist_login=anilist_login)
 
     def on_closing():
         if not quitting["v"] and STORE.settings.get("close_to_tray", True):

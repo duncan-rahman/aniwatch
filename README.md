@@ -24,6 +24,8 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 - **Official streaming services.** Switch on any of AniList's streaming services (Crunchyroll, Netflix, and so on). Shows get a button for each one that AniList lists them on, and episodes with their own link (mostly Crunchyroll) get it in their play menu. You sign in once in the watch window; the app never sees your password. On Netflix, **Quality** sets your profile's data usage and reloads the episode at the same moment, and shows stream stats.
 - **Play menu.** Each episode plays from your PC, from the watch site, or from a streaming service, from one menu.
 - **Finding releases.** If your release groups don't put out a show, **Test search** suggests the groups that do, and season packs.
+- **Watched episodes.** Mark episodes watched from their menu, one at a time, up to an episode, or the whole show. Cases show how far you are, and **Hide watched** takes finished shows you've watched all of off the home page.
+- **AniList account.** Optionally connect your AniList account: what you watch here updates your AniList progress, episodes you watched elsewhere get marked watched here, and you can add shows from your AniList list.
 - **Recommendations.** It shows the top-rated shows by season and genre that you aren't tracking yet.
 - **Release numbering.** Some torrents keep counting across seasons (e.g. episode 57 is season 3, episode 9). It works out the offset automatically, and when releases run past the end of a season it moves the show to the next season on AniList.
 
@@ -62,6 +64,7 @@ Open **Settings** with the ⚙ button at the top right. Changes take effect when
 |---|---|---|
 | **Open torrents with** | Which app gets new episodes: the Windows default for `.torrent` files, a specific torrent client (**Browse for an app…**), or **Don't download** to only track, notify and link to watch. You also choose between a **.torrent file** and a **magnet link**. | Windows default, .torrent file |
 | **Watch links** | URL templates for the **Watch** buttons, for a single episode and for the whole show. Placeholders: `{title}` `{english}` `{slug}` `{mal_id}` `{anilist_id}` `{episode}`. Leave the episode template empty to hide the Watch buttons. Links open in the app's watch window, which can block ads, pop-ups and redirects, or in your browser. | App window, ad blocking on |
+| **AniList account** | **Connect AniList** opens AniList's own sign-in page in a small window; the app never sees your password, and the key AniList gives it is stored encrypted for your Windows user. Once connected: **Sync now**, **Disconnect**, switches for sending your watched episodes to AniList and bringing in progress from AniList, and **Add shows from my AniList list…**. | Not connected; both switches on once connected |
 | **Streaming services** | AniList's streaming services, each with a switch: switched-on ones first, then A–Z. **On shows in my list** narrows it to services that cover your shows, with a count for each. Switched-on services appear on show pages and in each episode's play menu. **Sign in** opens the service's own login page in the watch window; once you're signed in, the button changes to **Sign out**, which removes its cookies from the app. Ad blocking is off for these services. | All off |
 | **Library folders** | Folders to scan for episodes you've already downloaded. Files named like `[Group] Show - 07 (1080p).mkv`, `Show S01E07.mkv` or `[Group] Show - S02E07v2.mkv` are matched to your shows, by season, including files inside season pack folders. They're rescanned every 5 minutes, or straight away with **Rescan**. | None |
 | **Episode names** | An optional [TMDB](https://www.themoviedb.org/settings/api) API key or read access token, used for episode names and stills when AniList has none. See below. | Empty |
@@ -71,6 +74,20 @@ Open **Settings** with the ⚙ button at the top right. Changes take effect when
 | **Checking** | How often to check for new episodes. A show with no new episode for a number of days counts as **quiet**: it gets an "On break" tag and is checked less often, but is never dropped. | Every 30 min; quiet after 14 days, then checked every 24 h |
 | **App** | Start with Windows, start minimized to the tray, keep running in the tray when the window is closed, and notifications for new episodes. | Keep in tray and notifications on |
 | **Data** | Import a `config.json` from the older script version, or open the data folder. | |
+
+### Watched episodes and AniList
+
+Click an episode in a show's details: below the play options are **Mark as watched**, **Mark watched up to ep N** and **Mark as unwatched**. Watched episodes get a green tick. Under the show's title you'll see how many you've watched, with **Mark all watched**, and the big Play button moves on to the first episode you haven't watched.
+
+On the home page, each case gets a thin progress bar. A finished show you've watched all of is tagged **Watched**, and a show still airing that you're up to date on is tagged **Caught up**. Tick **Hide watched** in the top bar to take fully watched shows off the page (search still finds them). Shows that are still airing stay, so you don't miss their next episode.
+
+**Connecting AniList** (optional, in Settings):
+
+Click **Connect AniList** in **Settings › AniList account**, sign in to AniList in the window that opens, and approve. The app never sees your password.
+
+AniList keeps one number per show, your progress. The app sends "watched up to episode N" (the last episode with every one before it watched), and marks a show **Completed** once you've watched every episode of a finished show. Every 30 minutes it also checks AniList: if your progress there is ahead (you watched on another device), those episodes are marked watched here. It only adds marks from AniList, never removes them.
+
+**Add shows from my AniList list…** lists the shows you're Watching, Planning, Paused or Rewatching on AniList that aren't in the app. They're added as list only (no torrent downloads; switch that on per show), with your AniList progress as watched.
 
 ### Playing an episode
 
@@ -100,7 +117,7 @@ Click a show and open **About & tracking** to change these for that show only:
 
 ## Data
 
-Your list, settings, posters and log are kept in `%APPDATA%\AnimeWatcher`, never in the project folder. Back it up by copying that folder. The log (`anime_watcher.log`) can be opened while the app runs. Streaming sign-ins are kept in the watch window's browser storage in the same folder; **Sign out** in Settings removes them.
+Your list, settings, posters and log are kept in `%APPDATA%\AnimeWatcher`, never in the project folder. Back it up by copying that folder. The log (`anime_watcher.log`) can be opened while the app runs. Streaming sign-ins are kept in the watch window's browser storage in the same folder; **Sign out** in Settings removes them. Watched episodes are saved with each show in `data.json`. The AniList key, if you connect, is in `anilist_token.bin`, encrypted so it only works for your Windows user on this PC; **Disconnect** deletes it.
 
 ## Optional: episode names from TMDB
 
