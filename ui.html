@@ -996,6 +996,7 @@ function showSvcs(s){ const sl = s.stream_links || {}, on = enabledSvcs();
   const series = on.filter(x => !ep.includes(x) && (sl.series || {})[x]);
   return {ep, series} }
 async function streamOpen(id, site, ep){ try{ await api("/api/stream_open", {id, site, ep: ep == null ? null : +ep}) }catch(e){ toast(e.message) } }
+const EXT13 = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>`;
 function renderAlso(s){ const box = $("#e_also"); if(!box) return; const {series} = showSvcs(s);
   box.innerHTML = series.length ? `<span>Also on</span>${series.map(x => `<button type="button" class="svcbtn" data-svc="${esc(x)}">${svcLogo(x)}${esc(x)}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`).join("")}` : "";
   box.hidden = !series.length;
@@ -1260,6 +1261,10 @@ function openShow(id){
     <div class="poster" style="${s.poster ? `background-image:url('${esc(s.poster)}')` : ""}"></div>
     <div class="txt"><h2>${esc(s.title_english || s.title)}</h2><div class="sub">${esc(s.title_english && s.title !== s.title_english ? s.title : "")}</div>
       <div class="facts"><span class="score ${s.score?"":"none"}">${s.score?"★ "+s.score.toFixed(2):"No score"}</span>${premiereLabel(s)?`<span>Premiered ${esc(premiereLabel(s))}</span>`:""}<span>${esc(s.status||"")}</span>${s.total_episodes?`<span>${s.total_episodes} eps</span>`:""}${nextText(s)?`<span style="color:var(--blue)">${esc(nextText(s))}</span>`:""}</div>
+      ${s.anilist_id || s.mal_url || (s.can_watch && S.settings.watch_show_template) ? `<div class="alsoon"><span>Links</span>
+        ${s.anilist_id ? `<button type="button" class="svcbtn" id="e_al" title="This show on AniList">AniList${EXT13}</button>` : ""}
+        ${s.mal_url ? `<button type="button" class="svcbtn" id="e_open" title="This show on MyAnimeList">MyAnimeList${EXT13}</button>` : ""}
+        ${s.can_watch && S.settings.watch_show_template ? `<button type="button" class="svcbtn" id="e_showpage" title="Opens this show's page on ${esc(watchSiteName())} (your watch link site) in the watch window">${esc(watchSiteName())} series page${EXT13}</button>` : ""}</div>` : ""}
       <div class="alsoon" id="e_also" hidden></div>
       <div class="wprog" id="e_wprog" hidden></div></div>
     ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
@@ -1292,9 +1297,6 @@ function openShow(id){
       <button class="btn red" id="e_save">Save</button>
       <button class="btn" id="e_check">⟳ Check now</button>
       <button class="btn" id="e_test">Test search</button>
-      ${s.anilist_id ? `<button class="btn" id="e_al">AniList ↗</button>` : ""}
-      ${s.mal_url ? `<button class="btn" id="e_open">MAL ↗</button>` : ""}
-      ${s.can_watch && S.settings.watch_show_template ? `<button class="btn" id="e_showpage">Show page ↗</button>` : ""}
       <span class="spacer"></span>
       <button class="btn danger" id="e_del">Remove</button>
     </div>
