@@ -1556,6 +1556,86 @@ def prequel_episodes(anilist_id: int) -> int | None:
     return total
 
 
+SEASON_NODE = "id type format episodes status season seasonYear startDate{year month} title{romaji english}"
+
+
+def anilist_seasons(anilist_id: int) -> list:
+    """Every part of the same anime, in release order: the seasons (AniList PREQUEL links back from this entry,
+    SEQUEL links forward), plus every movie and ONA linked to any of them (side stories included). OVAs,
+    specials and music videos are left out."""
+    q = "query($i:Int){Media(id:$i){" + SEASON_NODE + " relations{edges{relationType node{" + SEASON_NODE + "}}}}}"
+    first = anilist_query(q, {"i": int(anilist_id)}).get("Media") or {}
+    if not first:
+        return []
+    chain_ok = {"TV", "TV_SHORT", "ONA", "MOVIE"}
+    rank = {"TV": 0, "TV_SHORT": 1, "ONA": 2, "MOVIE": 3}  # with several prequels, follow the TV one
+    seen, extras = {first["id"]}, {}
+    edges = lambda m: [e for e in ((m.get("relations") or {}).get("edges") or [])
+                       if (e.get("node") or {}).get("type") == "ANIME"]
+
+    base = norm((first.get("title") or {}).get("romaji") or "")[:8]
+
+    def side(m: dict) -> None:  # movies / ONAs (and loosely linked parts) hanging off a season, not followed further
+        for e in edges(m):
+            n, rel = e["node"], e.get("relationType")
+            if n["id"] in seen or n.get("format") not in ("MOVIE", "ONA", "TV", "TV_SHORT"):
+                continue
+            # "OTHER" is AniList's catch-all (Cyberpunk: Edgerunners 2 is linked to Edgerunners that way, but so
+            # are crossovers): only when the title starts the same
+            same = base and norm((n.get("title") or {}).get("romaji") or "").startswith(base)
+            if (n.get("format") in ("MOVIE", "ONA") and rel in ("SIDE_STORY", "SPIN_OFF", "PREQUEL", "SEQUEL",
+                                                                 "ALTERNATIVE", "SUMMARY")) or (rel == "OTHER" and same):
+                extras.setdefault(n["id"], n)
+
+    def walk(media: dict, rel: str) -> list:
+        out, m = [], media
+        for _ in range(20):
+            nxt = sorted((e["node"] for e in edges(m) if e.get("relationType") == rel
+                          and e["node"].get("format") in chain_ok and e["node"]["id"] not in seen),
+                         key=lambda n: rank.get(n.get("format"), 9))
+            if not nxt:
+                break
+            node = nxt[0]
+            seen.add(node["id"])
+            out.append(node)
+            m = anilist_query(q, {"i": node["id"]}).get("Media") or {}
+            side(m)
+        return out
+
+    side(first)
+    chain = list(reversed(walk(first, "PREQUEL"))) + [first] + walk(first, "SEQUEL")
+    for n in chain:
+        extras.pop(n["id"], None)
+    keep = lambda n: {"id": n["id"], "title": (n.get("title") or {}).get("romaji") or "",
+                      "english": (n.get("title") or {}).get("english") or "", "format": n.get("format") or "",
+                      "episodes": n.get("episodes"), "status": _AL_STATUS.get(n.get("status") or "", ""),
+                      "season": (n.get("season") or "").lower(),
+                      "year": n.get("seasonYear") or (n.get("startDate") or {}).get("year"),
+                      "month": (n.get("startDate") or {}).get("month")}
+    # release order; the season chain keeps its own order for anything without a date
+    items = [(i, keep(n)) for i, n in enumerate(chain)] + [(len(chain) + i, keep(n)) for i, n in enumerate(extras.values())]
+    items.sort(key=lambda t: ((t[1]["year"] or 9999), (t[1]["month"] or 13), t[0]))
+    return [x for _, x in items]
+
+
+def show_seasons(show: dict, force: bool = False) -> list:
+    """The show's seasons, movies and ONAs (cached with the show: a week, or a day while it's still airing)."""
+    c = show.get("seasons_cache") or {}
+    if c.get("v") != 3:  # cached before movies / ONAs were included
+        c = {}
+    age = time.time() - (c.get("at") or 0)
+    fresh = age < (86400 if show.get("status") != "Finished Airing" else 7 * 86400)
+    if c.get("list") is not None and fresh and not force:
+        return c["list"]
+    if not show.get("anilist_id"):
+        return []
+    lst = anilist_seasons(int(show["anilist_id"]))
+    with STORE.lock:
+        show["seasons_cache"] = {"at": time.time(), "list": lst, "v": 3}
+        STORE.save()
+    return lst
+
+
 def follow_sequel(show: dict) -> bool:
     """The other direction: the show is linked to a part that has finished, but releases
     kept counting into the next part (Ace of Diamond act II S2: 13 eps, release ep 20 =
@@ -2511,7 +2591,7 @@ def public_state() -> dict:
                 pass
         s["local_files"] = lf
         s["w"] = watch_summary(s)
-        for k in ("al_progress", "al_status"):
+        for k in ("al_progress", "al_status", "seasons_cache"):  # (seasons come from /seasons when a show is opened)
             s.pop(k, None)
     w = WATCHER
     with _activity_lock:
@@ -2715,6 +2795,10 @@ class Api(BaseHTTPRequestHandler):
                 STORE.save()
             activity(f"Added {show['title']}" + ("" if show["download"] else " (list only — no torrent downloads)"),
                      show_id=show["id"])
+            if b.get("skip_aired"):
+                with STORE.lock:
+                    show["last_episode"] = fmt_ep(aired_count(show))
+                    STORE.save()
             if show["last_episode"]:
                 auto_watch_offset(show)
             WATCHER.request(show["id"])
@@ -3016,6 +3100,18 @@ class Api(BaseHTTPRequestHandler):
             with STORE.lock:
                 STORE.save()
             return {"ok": True, "how": how}
+        if action == "seasons":
+            try:
+                lst = show_seasons(show)
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                raise ApiError(f"Couldn't load the seasons from AniList: {e}")
+            by_al = {int(s["anilist_id"]): s for s in STORE.shows() if s.get("anilist_id")}
+            out = []
+            for n in lst:
+                mine = by_al.get(int(n["id"]))
+                out.append({**n, "current": int(n["id"]) == int(show.get("anilist_id") or 0),
+                            "show_id": mine["id"] if mine else None, "w": watch_summary(mine) if mine else None})
+            return {"seasons": out if len(out) > 1 else []}
         if action == "add_torrent":  # send a release that was only found (list only at the time) to the torrent app
             if not wants_download(show):
                 raise ApiError("Turn on Download torrents for this show first")

@@ -236,6 +236,19 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .btn.dangerline{background:#fff;border:1px solid #d9a99b;color:#a33b22;font-weight:600;align-self:flex-start}
 .btn.dangerline:hover,.btn.dangerline:focus-visible{border-color:#a33b22}
 .trk .form{grid-template-columns:2fr 1.2fr 1fr}
+.seasons{display:flex;flex-direction:column;gap:8px;margin-top:22px}
+.seasons .sect{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin:0}
+.stab{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:13px}
+.stab th{background:var(--panel2);text-align:left;color:var(--mut);font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;padding:8px 12px}
+.stab td{padding:7px 12px;border-top:1px solid var(--line);color:var(--fg2)}
+.stab td:first-child{font-weight:600;color:var(--fg)}
+.stab td:last-child{text-align:right;white-space:nowrap}
+.stab td:nth-child(2),.stab td:nth-child(3),.stab td:nth-child(4){white-space:nowrap}
+.stab tr.cur td{background:#fbf3ea}
+.stab tr.cur td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.stab .ok{color:var(--green)}
+.stab .cur-st{color:var(--accent)}
+.stab .mini{min-height:28px}
 .trk .topline{font-size:12.5px;color:var(--fg3);margin:0 0 10px}
 .cfm{position:fixed;inset:0;z-index:60;background:#2f292466;display:flex;align-items:center;justify-content:center}
 .cfm>div{width:min(440px,calc(100vw - 32px));background:var(--panel,#fbf7f1);border-radius:10px;box-shadow:0 20px 50px #2f292466;padding:22px 24px;display:flex;flex-direction:column;gap:10px}
@@ -1386,6 +1399,34 @@ function infoPanel(s){
   return cells.length ? `<dl class="infopanel" aria-label="Show information">${cells.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : "";
 }
 // a small yes/no box over the show (instead of the browser's confirm())
+// About tab: every season of this anime (AniList prequels / sequels), with yours matched up
+async function loadSeasons(s){
+  if(!s.anilist_id) return;
+  let r; try{ r = await api(`/api/shows/${s.id}/seasons`, {}) }catch(e){ return }
+  const box = $("#e_seasons"); if(!box || openId !== s.id || !r.seasons.length) return;
+  const name = z => z.english || z.title;
+  const prog = z => { const w = z.w;
+    if(!z.show_id) return `<span>Not in your list</span>`;
+    const txt = !w || !w.aired ? "Not aired yet" : w.fully ? `Watched all ${w.total || w.aired}` : w.count ? `Watched ${w.count} of ${w.total || w.aired}` : "Not watched yet";
+    return z.current ? `<span class="cur-st">This season · ${txt.charAt(0).toLowerCase() + txt.slice(1)}</span>` : `<span class="${w && w.fully ? "ok" : ""}">${txt}</span>` };
+  box.innerHTML = `<p class="sect">Seasons, movies &amp; ONAs</p>
+    <table class="stab" aria-label="Seasons"><thead><tr><th>Title</th><th>Type</th><th>Aired</th><th>Eps</th><th>Your progress</th><th></th></tr></thead><tbody>
+    ${r.seasons.map(z => `<tr class="${z.current ? "cur" : ""}"${z.current ? ' aria-current="true"' : ""}>
+      <td>${esc(name(z))}</td><td>${esc(FORMATS[z.format] || z.format || "")}</td><td>${esc([z.season ? cap(z.season) : "", z.year || ""].filter(Boolean).join(" ") || "—")}</td><td>${z.format === "MOVIE" ? "" : (z.episodes || "?")}</td>
+      <td>${prog(z)}</td>
+      <td>${z.current ? "" : z.show_id ? `<button type="button" class="mini" data-sopen="${esc(z.show_id)}">Open</button>`
+                                       : `<button type="button" class="mini" data-sadd="${z.id}" data-sname="${esc(name(z))}">＋ Add</button>`}</td></tr>`).join("")}
+    </tbody></table>`;
+  box.hidden = false;
+  box.querySelectorAll("[data-sopen]").forEach(b => b.onclick = () => openShow(b.dataset.sopen));
+  box.querySelectorAll("[data-sadd]").forEach(b => b.onclick = async () => {
+    const dl = await askDownload(b.dataset.sname); if(dl === null) return;
+    b.disabled = true; b.textContent = "Adding…";
+    try{ await api("/api/shows", {mal_url: "https://anilist.co/anime/" + b.dataset.sadd, download: dl, skip_aired: true});
+      toast(`Added ${b.dataset.sname}${dl ? " · new episodes go to your torrent app" : " · list only"}`); await poll(); if(openId === s.id) loadSeasons(s) }
+    catch(e){ toast(e.message); b.disabled = false; b.textContent = "＋ Add" }
+  });
+}
 function confirmBox(title, text, okLabel){
   return new Promise(res => {
     const d = document.createElement("div"); d.className = "cfm";
@@ -1452,6 +1493,7 @@ function openShow(id){
         <div class="err" id="e_err_a" style="margin:0"></div>
       </aside>
     </div>
+    <div class="seasons" id="e_seasons" hidden></div>
   </div>
   <div class="mbody trk" id="trkPanel" role="tabpanel" hidden>
     <p class="topline">Last checked <span id="chk">${ago(s.last_checked_at)}</span>${airedTs(s) ? ` · last aired ${esc(dayLabel(airedTs(s)))}${s.last_aired_ep != null ? " (ep " + esc(epOf(s, s.last_aired_ep)) + ")" : ""}` : ""}</p>
@@ -1494,6 +1536,7 @@ function openShow(id){
     catch(e){ b.setAttribute("aria-checked", !on); showTab(!on); toast(e.message) }
   };
   bindHist(s);
+  loadSeasons(s);
   $("#e_off").oninput = () => { $("#e_offx").textContent = offEx($("#e_off").value) };
   $("#modal").querySelectorAll("[data-studio]").forEach(b => b.onclick = () => api("/api/open", {target: b.dataset.studio}).catch(e => toast(e.message)));
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), {btn: $("#e_test"), titleEl: $("#e_title"), groupEl: $("#e_group"), titles: alts, showId: id});
