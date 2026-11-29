@@ -613,6 +613,7 @@ function cmp(a,b){
 }
 function hideWatched(){ return $("#hidew").checked }
 function fullyWatched(){ return S.shows.filter(s => s.w && s.w.fully).length }
+function shownWhenHiding(s){ return !(hideWatched() && s.w && s.w.fully) }  // Hide watched: everywhere on the home page
 function isFlat(){ const k=$("#sort").value; return k==="recent" || k==="added" || !$("#byseason").checked }
 function filtered(){
   const q = $("#q").value.trim().toLowerCase();
@@ -738,7 +739,7 @@ function renderSeasons(list){
   const keys = [...groups.keys()].filter(k => k >= 0).sort((a,b) => asc ? a-b : b-a);
   const recentKeys = keys.filter(k => k >= cur - 3), olderKeys = keys.filter(k => k < cur - 3);
   let html = "";
-  const top = S.shows.filter(s => isNew(s) || isAdded(s)).sort((a,b) => Math.max(b.last_download_at||0, b.added_at||0) - Math.max(a.last_download_at||0, a.added_at||0));
+  const top = S.shows.filter(s => (isNew(s) || isAdded(s)) && shownWhenHiding(s)).sort((a,b) => Math.max(b.last_download_at||0, b.added_at||0) - Math.max(a.last_download_at||0, a.added_at||0));
   if(top.length && !$("#q").value) html += `<div class="row" data-k="top"><h2>New &amp; recently added <small>new episodes from the last 24 hours · shows added in the last 14 days</small></h2>${slider(top.map(s => card(s, {added:true})).join(""))}</div>`;
   const rowHtml = k => { const items = groups.get(k); return `<div class="row" data-k="${k}"><h2>${esc(labelOfKey(k))} <small>${items.length} title${items.length>1?"s":""}</small></h2>${slider(items.map(s => card(s)).join(""))}</div>` };
   html += recentKeys.map(rowHtml).join("");
@@ -836,7 +837,7 @@ const HERO_MS = 12000, HERO_MAX = 8;
 let heroIds = [], heroCur = null, heroTimer = null, heroHover = false;
 function heroActivity(s){ return Math.max(s.last_download_at||0, s.last_aired_at||0) }
 function heroPool(){
-  const pool = S.shows.filter(s => s.poster)
+  const pool = S.shows.filter(s => s.poster && shownWhenHiding(s))
     .sort((a,b) => heroActivity(b)-heroActivity(a) || (b.score||0)-(a.score||0));
   const recent = pool.filter(s => now() - heroActivity(s) < 14*DAY);
   return (recent.length >= 2 ? recent : pool).slice(0, HERO_MAX);
