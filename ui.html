@@ -216,12 +216,12 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .mprog .linkbtn{align-self:flex-start;padding:2px 0}
 .about{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:28px}
 .amain{display:flex;flex-direction:column;gap:14px;min-width:0}
-.info{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.info>div{background:#fff;padding:10px 14px;min-width:0}
-.info dt{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}
-.info dd{margin:3px 0 0;font-weight:600;font-size:13.5px}
-.info dd .lnk{all:unset;cursor:pointer;color:var(--blue,#2f5d73);text-decoration:underline;text-underline-offset:2px}
-.info dd .lnk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.infopanel{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.infopanel>div{background:#fff;padding:10px 14px;min-width:0}
+.infopanel dt{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.infopanel dd{margin:3px 0 0;font-weight:600;font-size:13.5px}
+.infopanel dd .lnk{all:unset;cursor:pointer;color:var(--blue,#2f5d73);text-decoration:underline;text-underline-offset:2px}
+.infopanel dd .lnk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .about .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-start;margin:0}
 .about .chips span{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--border);color:var(--fg2)}
 .about .syn{max-height:none;overflow:visible;margin:0;line-height:1.6;font-size:13.5px}
@@ -1376,7 +1376,7 @@ function infoPanel(s){
   const st = (s.studio_links || []).length ? s.studio_links.map(x => `<button type="button" class="lnk" data-studio="${esc(x.url)}" title="${esc(x.name)} on AniList (opens in your browser)">${esc(x.name)} ↗</button>`).join(", ")
            : esc((s.studios || []).join(", "));
   if(st) cells.push([(s.studios || []).length > 1 ? "Studios" : "Studio", st]);
-  return cells.length ? `<dl class="info" aria-label="Show information">${cells.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : "";
+  return cells.length ? `<dl class="infopanel" aria-label="Show information">${cells.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : "";
 }
 // a small yes/no box over the show (instead of the browser's confirm())
 function confirmBox(title, text, okLabel){
