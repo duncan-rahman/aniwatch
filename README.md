@@ -4,14 +4,15 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 
 ![Home: a rotating banner of recent episodes above your list shown as DVD cases](docs/screenshots/home.jpg)
 
-## What's new in 1.1
+## What's new in 1.2
 
-- **Official streaming services.** Switch on any of the 36 streaming services AniList knows (Crunchyroll, Netflix, HIDIVE, Prime Video and more) in **Settings → Streaming services**. Shows get a button for each service AniList lists them on, and episodes with their own link get it in their play menu. Sign in once in the watch window; Settings shows whether you're signed in.
-- **Netflix quality.** In the watch window, **Quality** shows your profile's data usage (Auto, Low, Medium, High) and changes it there and then. The episode reloads at the same moment behind a black panel, so the new quality takes effect without closing the window. **Show stream stats** opens Netflix's resolution and bitrate overlay.
-- **New play menu.** Click an episode for **Play from PC** (when it's downloaded), **Play from AniStream**, your streaming services (straight to it if there's only one, otherwise a **Play from…** list), and **Show in folder**. Services show their own logo.
-- **Finding releases.** When **Search for Torrents** finds nothing from your release groups, **Other groups & season packs…** lists the groups that do release the show (**Use this group** sets it up) and season packs (**Download pack**). That's common for Netflix shows and finished series. A downloaded pack is recorded in the show's Downloads and moves its current episode on.
-- **Better library matching.** Files like `[Group] Show - S01E01v2 [1080p].mkv` and season pack folders are matched to the right season, and episode files found on your PC now appear in the show's torrent list with a Play button.
-- **Fixes.** The log file is written line by line so it can be read while the app runs, the watch window's browser cache is cleared when it closes, and the exe carries its name and version in its file properties.
+- **Watched episodes.** Mark an episode watched, every episode up to it, or the whole show. Each show and case shows your progress, the Play button moves on to the next episode you haven't watched, and **Hide watched** takes fully watched shows off the home page.
+- **AniList account.** Connect AniList in Settings and your progress syncs both ways. With it connected, **＋ Add anime** also offers **Add from AniList**: your whole AniList list, to add one show at a time or all at once, with downloads on or as list only.
+- **Show details, redone.** A tidier header with **Links** and **Watch on** rows and your progress next to Play. The **About** tab has an info panel (format, status, score, air dates, season, studio), the genres, the full synopsis and a **Seasons, movies & ONAs** table linking every part of the same anime. **Tracking** (when downloads are on) holds the torrent settings.
+- **Episode list.** Always the next episode first, with its air date and how many are left this season, then newest to oldest.
+- **Torrents.** **Available torrents** marks each release Not added, Added or Downloaded, with **＋ Add**, **Go to file**, **Torrent app** and a link to its page on Nyaa. **Search for Torrents** (was Test search) has **＋ Add** on every episode it finds. Episode numbers follow the season, with the release's own number beside them.
+- **Recommend Anime** shows 10 per page, and AniList and MyAnimeList buttons carry the sites' icons.
+- **Also:** the window opens maximized, clicking the status line runs a check (the Check now button is gone), and pages loaded in the watch window can only use the toolbar's own controls (a security fix).
 
 ## Features
 
@@ -29,9 +30,13 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 - **Recommendations.** It shows the top-rated shows by season and genre that you aren't tracking yet.
 - **Release numbering.** Some torrents keep counting across seasons (e.g. episode 57 is season 3, episode 9). It works out the offset automatically, and when releases run past the end of a season it moves the show to the next season on AniList.
 
-| Show details | Recommendations |
+| Show details | About |
 |---|---|
-| ![Details view with the episode grid](docs/screenshots/details.jpg) | ![Top-rated shows for a season](docs/screenshots/recommend.jpg) |
+| ![A show's header, progress and episode list, next episode first](docs/screenshots/details.jpg) | ![The About tab: info panel, genres, synopsis and matching](docs/screenshots/about.jpg) |
+| **Seasons, movies & ONAs** | **Tracking and torrents** |
+| ![Every season, movie and ONA of the same anime, with your progress](docs/screenshots/seasons.jpg) | ![Search for Torrents results and Available torrents](docs/screenshots/torrents.jpg) |
+| **Recommendations** | |
+| ![Top-rated shows for a season, 10 per page](docs/screenshots/recommend.jpg) | |
 
 ## Requirements
 
