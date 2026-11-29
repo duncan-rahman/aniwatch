@@ -2071,7 +2071,7 @@ UI_HOOKS: dict = {}  # filled by the GUI: show_window, pick_file
 # progress, so the app sends "watched up to N" (the last episode with every one before it watched),
 # and Completed once every episode of a finished show is watched.
 
-ANILIST_CLIENT_ID = ""  # the app's own AniList API client (public id; anilist.co/settings/developer)
+ANILIST_CLIENT_ID = "58453"  # the app's own AniList API client (public id, not a secret; anilist.co/settings/developer)
 ANILIST_PIN_URL = "https://anilist.co/api/v2/oauth/pin"  # the redirect URL registered for that client
 ANILIST_TOKEN_PATH = DATA_DIR / "anilist_token.bin"  # encrypted with Windows DPAPI (this user only)
 

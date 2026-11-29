@@ -83,8 +83,7 @@ On the home page, each case gets a thin progress bar. A finished show you've wat
 
 **Connecting AniList** (optional, in Settings):
 
-1. Once only, register the app with AniList: on anilist.co go to **Settings › Developer › Create new client**, name it "Anime Watcher", set the redirect URL to `https://anilist.co/api/v2/oauth/pin`, and save. Paste its **Client ID** into **Settings › AniList account**. The client secret isn't needed.
-2. Click **Connect AniList**, sign in to AniList in the window that opens, and approve.
+Click **Connect AniList** in **Settings › AniList account**, sign in to AniList in the window that opens, and approve. The app never sees your password.
 
 AniList keeps one number per show, your progress. The app sends "watched up to episode N" (the last episode with every one before it watched), and marks a show **Completed** once you've watched every episode of a finished show. Every 30 minutes it also checks AniList: if your progress there is ahead (you watched on another device), those episodes are marked watched here. It only adds marks from AniList, never removes them.
 
