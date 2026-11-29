@@ -477,6 +477,8 @@ function downloadsHtml(s){
     + `<button class="mini" data-lreveal="${ep}" aria-label="Show episode ${ep}'s file in its folder" title="Show the file in its folder">${FOLDER}&nbsp;Go to file</button>`;
   const pcPill = `<span class="pc" title="The file is in your library folders">Downloaded</span>`;
   // not on the PC yet: sent to the torrent app, or only seen on the torrent site
+  const siteBtn = h => `<button class="mini" data-tpage="${esc(h.title)}" title="Open this release's page on ${esc(h.site || "the torrent site")}">${esc(h.site || "Site")}${EXT13}</button>`;
+  const appBtn = h => h.tracked ? "" : `<button class="mini" data-topen="${esc(h.title)}" title="Open this torrent in your torrent app (it comes up on it and says it's already added)">${MAGNET16}&nbsp;Torrent app</button>`;
   const sentPill = h => h.tracked ? `<span class="tst" title="Found on ${esc(h.site || "the torrent site")}, not sent to your torrent app">Not added</span>`
                                   : `<span class="tst added" title="Sent to your torrent app; not in your library folders yet">Added</span>`;
   const covered = new Set();
@@ -484,12 +486,12 @@ function downloadsHtml(s){
     if(h.pack){
       const inPack = Object.keys(lf).filter(k => h.last && +k - off >= (h.first||1) && +k - off <= h.last);
       inPack.forEach(k => covered.add(+k));
-      return `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span>${inPack.length ? `<span class="pc" title="Episodes of this pack in your library folders">${inPack.length} downloaded</span>` : sentPill(h)}<span>${ago(h.at)}</span></div>`;
+      return `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span>${inPack.length ? `<span class="pc" title="Episodes of this pack in your library folders">${inPack.length} downloaded</span>` : sentPill(h)}<span>${ago(h.at)}</span>${appBtn(h)}${siteBtn(h)}</div>`;
     }
     covered.add(+h.ep);
     const here = isLocal(h.ep);
     const add = !here && h.tracked && torrentsOn(s) ? `<button class="mini" data-tadd="${esc(h.title)}" aria-label="Send episode ${h.ep} to your torrent app" title="Send this release to your torrent app">+&nbsp;Add</button>` : "";
-    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : sentPill(h)}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : add}</div>`;
+    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : sentPill(h)}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : add}${appBtn(h)}${siteBtn(h)}</div>`;
   });
   const extra = Object.keys(lf).map(Number).filter(ep => !covered.has(ep)).sort((a, b) => b - a)
     .map(ep => `<div class="hrow"><b>ep ${ep}</b><span class="tt" title="${esc(lf[String(ep)].name)}">${esc(lf[String(ep)].name)}</span>${pcPill}<span>${ago(lf[String(ep)].at)}</span>${playBtn(ep)}</div>`);
@@ -498,6 +500,12 @@ function downloadsHtml(s){
 function bindHist(s){ const box = $("#e_hist"), id = s.id; if(!box) return;
   box.querySelectorAll("[data-lplay]").forEach(b => b.onclick = () => playFile(id, +b.dataset.lplay));
   box.querySelectorAll("[data-lreveal]").forEach(b => b.onclick = () => api("/api/reveal", {id, ep: +b.dataset.lreveal}).catch(er => toast(er.message)));
+  box.querySelectorAll("[data-tpage]").forEach(b => b.onclick = () => api(`/api/shows/${id}/release_page`, {title: b.dataset.tpage}).catch(er => toast(er.message)));
+  box.querySelectorAll("[data-topen]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try{ await api(`/api/shows/${id}/open_torrent`, {title: b.dataset.topen}); toast("Opened in your torrent app") }
+    catch(er){ toast(er.message) }
+    b.disabled = false });
   box.querySelectorAll("[data-tadd]").forEach(b => b.onclick = async () => {
     b.disabled = true; b.textContent = "Adding…";
     try{ const r = await api(`/api/shows/${id}/add_torrent`, {title: b.dataset.tadd});
@@ -975,6 +983,7 @@ function closeMenu(){ document.querySelectorAll(".pmenu").forEach(m => m.remove(
 // ---- official streaming services (AniList links) ----
 const TV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v12H3zM8 21h8M12 17v4"/></svg>';
 const PLAY16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
+const MAGNET16 = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4"/></svg>';
 const FOLDER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>';
 const GLOBE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>';
 let SVC = {};  // site -> {icon, color}, from /api/stream_services
@@ -1218,7 +1227,8 @@ function previewHtml(r, show){
   const act = x => !show || !torrentsOn(show) ? ""
     : sent.has(x.title) ? `<span class="tst added">Added</span>`
     : `<button type="button" class="mini" data-pvadd="${esc(x.key)}" aria-label="Send episode ${esc(x.ep)} to your torrent app">+&nbsp;Add</button>`;
-  return r.releases.slice().reverse().map(x => `<div class="pvrow"><b>ep ${x.ep}</b><span class="tt">${esc(x.title)}</span>${act(x)}</div>`).join("");
+  const page = x => `<button type="button" class="mini" data-pvpage="${esc(x.key)}" title="Open this release's page on ${esc(x.site || "the torrent site")}">${esc(x.site || "Site")}${EXT13}</button>`;
+  return r.releases.slice().reverse().map(x => `<div class="pvrow"><b>ep ${x.ep}</b><span class="tt">${esc(x.title)}</span>${page(x)}${act(x)}</div>`).join("");
 }
 // ctx: {titleEl, groupEl, titles (other names for the show), showId}
 async function runPreview(btn, box, ctx){
@@ -1230,6 +1240,7 @@ async function runPreview(btn, box, ctx){
   const bar = n => `<div class="pvbar"><span>Test search · ${esc(group || "any group")}${n == null ? "" : ` · ${n} found`}</span><button type="button" data-pvclose aria-label="Hide search results">✕ Hide</button></div>`;
   try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = bar(r.releases.length) + previewHtml(r, show) }
   catch(e){ box.innerHTML = bar() + `<div class="msg">${esc(e.message)}</div>` }
+  box.querySelectorAll("[data-pvpage]").forEach(b => b.onclick = () => api("/api/release_page", {key: b.dataset.pvpage}).catch(er => toast(er.message)));
   box.querySelectorAll("[data-pvadd]").forEach(b => b.onclick = async () => {
     b.disabled = true; b.textContent = "Adding…";
     try{ const res = await api("/api/grab_ep", {key: b.dataset.pvadd, show_id: show.id});
@@ -1268,6 +1279,7 @@ async function suggestGroups(box, ctx, titles){
       <span class="hint">${r.groups.length ? "Or grab" : "Nobody releases this show as single episodes (common for Netflix and finished shows). Grab"} a whole season in one torrent instead.</span>
       ${r.packs.map(p => `<div class="srow"><div class="st"><b>${esc(p.group || "No group tag")}${p.res_ok ? "" : `<span class="pill">Not ${esc(S.settings.resolution || "")}</span>`}</b>
         <span title="${esc(p.title)}">${[p.size, p.seeders != null ? p.seeders + " seeders" : "", when(p.published)].filter(Boolean).map(esc).join(" · ")} · ${esc(p.title)}</span></div>
+        <button type="button" class="btn" data-pvpage="${esc(p.key)}" title="Open this pack's page on the torrent site">View${EXT13}</button>
         ${trackOnly() ? "" : `<button type="button" class="btn" data-pack="${esc(p.key)}">Download pack</button>`}</div>`).join("")}</div>`;
   }
   if(!h) h = `<div class="sug msg">No releases found for “${esc(titles[0])}”${se} under any group either.${r.other_seasons.length ? ` There are releases for season ${r.other_seasons.join(", ")}, so check the show's title.` : " Try another name for the show in the search title box."}</div>`;
@@ -1280,6 +1292,7 @@ async function suggestGroups(box, ctx, titles){
     toast(`Using ${g.group}${g.search_as ? ` with search title “${g.search_as}”` : ""}. Save to keep it.`);
     runPreview(ctx.btn, box, ctx);
   });
+  box.querySelectorAll(".sug [data-pvpage]").forEach(b => b.onclick = () => api("/api/release_page", {key: b.dataset.pvpage}).catch(er => toast(er.message)));
   box.querySelectorAll("[data-pack]").forEach(b => b.onclick = async () => {
     b.disabled = true;
     try{ await api("/api/grab_pack", {key: b.dataset.pack, show_id: ctx.showId || null}); b.textContent = "Sent ✓"; toast("Sent to your torrent app") }
