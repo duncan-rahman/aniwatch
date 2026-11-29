@@ -157,7 +157,7 @@ main{padding-bottom:60px}
 .mfade{position:absolute;inset:0;background:linear-gradient(180deg,#fbf7f100 0%,#fbf7f1d9 300px,#fbf7f1 420px)}
 .mbanner{position:relative;height:190px;background-size:cover;background-position:center 35%;background-color:var(--hero)}
 .mbanner::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#fbf7f1 0%,#fbf7f100 70%)}
-.mhead{position:relative;margin-top:-110px;padding:0 30px;display:flex;align-items:flex-end;gap:22px}
+.mhead{position:relative;margin-top:-110px;padding:0 30px 6px;display:flex;align-items:flex-end;gap:22px}
 .mhead .poster{width:140px;aspect-ratio:2/3;border-radius:6px;background-size:cover;background-position:center;box-shadow:0 8px 22px #4a3d3140;flex:none;border:2px solid #ffffff80;background-color:#c9b39a}
 .mhead .txt{flex:1;min-width:0;padding-bottom:6px}
 .mhead h2{margin:0 0 2px;font-size:28px;line-height:1.15}
@@ -201,7 +201,46 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview .srow .btn{padding:5px 12px;font-size:12.5px;flex:none}
 .preview .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--panel2);color:var(--mut);margin-left:6px;vertical-align:1px}
 .hist{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
-.mside{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none;padding-bottom:6px}
+.mside{display:flex;flex-direction:column;align-items:stretch;gap:8px;flex:none;width:230px;padding-bottom:6px}
+.mside .btn.big{justify-content:center}
+.mrows{display:flex;flex-direction:column;gap:8px;margin-top:2px}
+.mrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mrow>.ml{font-size:12px;color:var(--fg3);width:62px;flex:none}
+.mrow{flex-wrap:nowrap;align-items:flex-start}.mrow>.ml{line-height:34px}
+.mbtns{display:flex;gap:8px;flex-wrap:wrap;flex:1;min-width:0}
+.mprog{display:flex;flex-direction:column;gap:6px}
+.mprog .wtop{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--fg2)}
+.mprog .wtop .ok{color:var(--green)}
+.mprog .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.mprog .bar i{display:block;height:100%;background:var(--green)}
+.mprog .linkbtn{align-self:flex-start;padding:2px 0}
+.about{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:28px}
+.amain{display:flex;flex-direction:column;gap:14px;min-width:0}
+.info{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.info>div{background:#fff;padding:10px 14px;min-width:0}
+.info dt{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.info dd{margin:3px 0 0;font-weight:600;font-size:13.5px}
+.info dd .lnk{all:unset;cursor:pointer;color:var(--blue,#2f5d73);text-decoration:underline;text-underline-offset:2px}
+.info dd .lnk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.about .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-start;margin:0}
+.about .chips span{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--border);color:var(--fg2)}
+.about .syn{max-height:none;overflow:visible;margin:0;line-height:1.6;font-size:13.5px}
+.aside{display:flex;flex-direction:column;gap:12px}
+.aside .sect{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin:0}
+.aside label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--fg3)}
+.aside .offrow{display:flex;align-items:center;gap:10px}
+.aside .offrow input{width:76px}
+.aside .offrow span{font-size:12px;color:var(--fg2)}
+.btn.dangerline{background:#fff;border:1px solid #d9a99b;color:#a33b22;font-weight:600;align-self:flex-start}
+.btn.dangerline:hover,.btn.dangerline:focus-visible{border-color:#a33b22}
+.trk .form{grid-template-columns:2fr 1.2fr 1fr}
+.trk .topline{font-size:12.5px;color:var(--fg3);margin:0 0 10px}
+.cfm{position:fixed;inset:0;z-index:60;background:#2f292466;display:flex;align-items:center;justify-content:center}
+.cfm>div{width:min(440px,calc(100vw - 32px));background:var(--panel,#fbf7f1);border-radius:10px;box-shadow:0 20px 50px #2f292466;padding:22px 24px;display:flex;flex-direction:column;gap:10px}
+.cfm h3{margin:0;font-size:17px}
+.cfm p{margin:0;font-size:13px;line-height:1.5;color:var(--fg2)}
+.cfm .row{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.btn.danger-solid{background:#a33b22;border-color:#a33b22;color:#fff;font-weight:700}
 .mswitches{margin-left:auto;display:flex;align-items:center;gap:24px}
 .mswitches .sw{margin-left:0}
 .linkbtn{background:none;border:0;padding:4px 2px;font:inherit;font-size:12.5px;color:var(--fg3);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
@@ -215,7 +254,7 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .hrow .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .err{color:#a8372a;font-size:13px;margin-top:8px;min-height:1em}
 /* details tabs + episode list */
-.mtabs{position:relative;display:flex;align-items:center;gap:22px;padding:12px 30px 0;border-bottom:1px solid var(--line)}
+.mtabs{position:relative;display:flex;align-items:center;gap:22px;padding:12px 30px 0;margin-top:16px;border-bottom:1px solid var(--line)}
 .mtabs [role=tab]{white-space:nowrap;background:none;border:0;border-bottom:2px solid transparent;padding:10px 2px;font-weight:600;font-size:14px;color:var(--mut);cursor:pointer}
 .mtabs [role=tab][aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
 .mtabs [role=tab] span{font-weight:400;color:#8a7d70}
@@ -562,7 +601,7 @@ function currentKey(){ const d=new Date(); return keyOf({season: SEASON_BY_MONTH
 function isNew(s){ return s.last_download_at && now() - s.last_download_at < DAY }
 function isAdded(s){ return !s.imported && s.added_at && now() - s.added_at < 14*DAY }
 function trackOnly(){ return S && S.settings.download_method === "none" }
-// torrent downloads on for this show: only then does the About & tracking tab (search, group, torrents) apply
+// torrent downloads on for this show: only then does the Tracking tab (search, group, torrents) apply
 function torrentsOn(s){ return !trackOnly() && s.download !== false }
 
 /* ---------- controls ---------- */
@@ -1030,10 +1069,10 @@ function renderWProg(s){
   const w = s.w || {}, of = w.total || w.aired || 0, all = w.aired && w.upto >= w.aired;
   if(!w.aired){ box.hidden = true; return }
   box.hidden = false;
-  box.innerHTML = `<div class="wtop"><b>${w.fully ? `Watched all ${of}` : w.count ? `Watched ${w.count} of ${of}` : "Not watched yet"}</b>
-      <span>${S.anilist && S.anilist.connected ? (S.anilist.push ? "In sync with AniList" : "AniList connected · not sending progress") : w.count ? "On this PC" : ""}</span></div>
-    ${w.count ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${w.count}" aria-label="Episodes watched"><i style="width:${of ? Math.min(100, Math.round(w.count / of * 100)) : 0}%"></i></div>` : ""}
-    <button type="button" class="mini" id="e_markall">${all ? `${UNDO16} Mark all unwatched` : `${TICK16} Mark all${w.aired < (w.total || 0) ? " aired" : ""} watched`}</button>`;
+  const sync = S.anilist && S.anilist.connected ? (S.anilist.push ? "In sync with AniList" : "AniList: not sending") : "";
+  box.innerHTML = `<div class="wtop"><span>${w.fully ? `Watched all ${of}` : w.count ? `Watched ${w.count} of ${of}` : "Not watched yet"}</span>${sync ? `<span class="ok">${sync}</span>` : ""}</div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${w.count || 0}" aria-label="Episodes watched"><i style="width:${of ? Math.min(100, Math.round((w.count || 0) / of * 100)) : 0}%"></i></div>
+    <button type="button" class="linkbtn" id="e_markall">${all ? "Mark all unwatched" : `Mark all${w.aired < (w.total || 0) ? " aired" : ""} watched`}</button>`;
   $("#e_markall").onclick = () => all ? markWatched(s, {all: true, on: false}, "All episodes marked unwatched")
                                       : markWatched(s, {all: true}, `All ${w.aired} aired episodes marked watched`);
 }
@@ -1052,9 +1091,12 @@ function showSvcs(s){ const sl = s.stream_links || {}, on = enabledSvcs();
 async function streamOpen(id, site, ep){ try{ await api("/api/stream_open", {id, site, ep: ep == null ? null : +ep}) }catch(e){ toast(e.message) } }
 const EXT13 = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>`;
 function renderAlso(s){ const box = $("#e_also"); if(!box) return; const {series} = showSvcs(s);
-  box.innerHTML = series.length ? `<span>Also on</span>${series.map(x => `<button type="button" class="svcbtn" data-svc="${esc(x)}">${svcLogo(x)}${esc(x)}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`).join("")}` : "";
-  box.hidden = !series.length;
-  box.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => streamOpen(s.id, b.dataset.svc, null)) }
+  const site = s.can_watch && S.settings.watch_show_template;
+  box.innerHTML = `<span class="ml">Watch on</span><span class="mbtns">${series.map(x => `<button type="button" class="svcbtn" data-svc="${esc(x)}">${svcLogo(x)}${esc(x)}${EXT13}</button>`).join("")}`
+    + (site ? `<button type="button" class="svcbtn" id="e_showpage" title="This show's page on ${esc(watchSiteName())}, your watch link site (opens in the watch window)">${esc(watchSiteName())}${EXT13}</button>` : "") + `</span>`;
+  box.hidden = !series.length && !site;
+  box.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => streamOpen(s.id, b.dataset.svc, null));
+  if($("#e_showpage")) $("#e_showpage").onclick = () => watch(s.id, null) }
 async function refreshShowLinks(s){
   if(!enabledSvcs().length || !s.anilist_id) return;
   if(!Object.keys(SVC).length) await loadSvcInfo();
@@ -1319,11 +1361,43 @@ async function suggestGroups(box, ctx, titles){
   });
 }
 
+const FORMATS = {TV: "TV", TV_SHORT: "TV short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music"};
+function dayLabel(ts){ return new Date(ts * 1000).toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"}) }
+// About tab: the info panel (cells with nothing to say are left out)
+function infoPanel(s){
+  const cells = [];
+  const fmt = FORMATS[s.format] || "", eps = s.total_episodes ? `${s.total_episodes} episode${s.total_episodes === 1 ? "" : "s"}` : "";
+  if(fmt || eps) cells.push(["Format", esc([fmt, eps].filter(Boolean).join(" · "))]);
+  if(s.status) cells.push(["Status", esc(s.status)]);
+  if(s.score) cells.push(["Score", `<span style="color:var(--green)">★ ${s.score.toFixed(2)}</span>`]);
+  const to = s.aired_to || (s.status === "Finished Airing" ? airedTs(s) : null);
+  if(s.aired_from) cells.push(["Aired", esc(to && to > s.aired_from ? `${dayLabel(s.aired_from)} – ${dayLabel(to)}` : `Since ${dayLabel(s.aired_from)}`)]);
+  if(premiereLabel(s)) cells.push(["Season", esc(premiereLabel(s))]);
+  const st = (s.studio_links || []).length ? s.studio_links.map(x => `<button type="button" class="lnk" data-studio="${esc(x.url)}" title="${esc(x.name)} on AniList (opens in your browser)">${esc(x.name)} ↗</button>`).join(", ")
+           : esc((s.studios || []).join(", "));
+  if(st) cells.push([(s.studios || []).length > 1 ? "Studios" : "Studio", st]);
+  return cells.length ? `<dl class="info" aria-label="Show information">${cells.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : "";
+}
+// a small yes/no box over the show (instead of the browser's confirm())
+function confirmBox(title, text, okLabel){
+  return new Promise(res => {
+    const d = document.createElement("div"); d.className = "cfm";
+    d.innerHTML = `<div role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3><p>${esc(text)}</p>
+      <div class="row"><button type="button" class="btn" data-a="0">Cancel</button><button type="button" class="btn danger-solid" data-a="1">${esc(okLabel)}</button></div></div>`;
+    const done = v => { d.remove(); document.removeEventListener("keydown", key, true); res(v) };
+    const key = e => { if(e.key === "Escape"){ e.stopPropagation(); done(false) } };
+    d.onclick = e => { const b = e.target.closest("[data-a]"); if(b) done(b.dataset.a === "1"); else if(e.target === d) done(false) };
+    document.addEventListener("keydown", key, true);
+    document.body.appendChild(d); d.querySelector('[data-a="0"]').focus();
+  });
+}
 function openShow(id){
   const s = S.shows.find(x => x.id===id); if(!s) return;
   openId = id;
   const alts = [...new Set([s.search_title, s.title, s.title_english, ...(s.alt_titles||[])].filter(Boolean))];
   const ep = playTarget(s), art = s.banner || s.poster || "";
+  const offEx = o => { const n = Math.max(1, +s.last_episode || 1), k = n - (+o || 0);
+    return +o ? `Release ep ${n} = this season's ep ${k > 0 ? k : "?"}` : "Numbers already match" };
   $("#modal").setAttribute("aria-label", (s.title_english || s.title) + " details");
   $("#modal").innerHTML = `
   ${art ? `<div class="mback" style="background-image:url('${esc(art)}')"></div><div class="mfade"></div>` : ""}
@@ -1332,57 +1406,69 @@ function openShow(id){
   <div class="mhead">
     <div class="poster" style="${s.poster ? `background-image:url('${esc(s.poster)}')` : ""}"></div>
     <div class="txt"><h2>${esc(s.title_english || s.title)}</h2><div class="sub">${esc(s.title_english && s.title !== s.title_english ? s.title : "")}</div>
-      <div class="facts"><span class="score ${s.score?"":"none"}">${s.score?"★ "+s.score.toFixed(2):"No score"}</span>${premiereLabel(s)?`<span>Premiered ${esc(premiereLabel(s))}</span>`:""}<span>${esc(s.status||"")}</span>${s.total_episodes?`<span>${s.total_episodes} eps</span>`:""}${nextText(s)?`<span style="color:var(--blue)">${esc(nextText(s))}</span>`:""}</div>
-      ${s.anilist_id || s.mal_url || (s.can_watch && S.settings.watch_show_template) ? `<div class="alsoon"><span>Links</span>
-        ${s.anilist_id ? `<button type="button" class="svcbtn" id="e_al" title="This show on AniList">AniList${EXT13}</button>` : ""}
-        ${s.mal_url ? `<button type="button" class="svcbtn" id="e_open" title="This show on MyAnimeList">MyAnimeList${EXT13}</button>` : ""}
-        ${s.can_watch && S.settings.watch_show_template ? `<button type="button" class="svcbtn" id="e_showpage" title="Opens this show's page on ${esc(watchSiteName())} (your watch link site) in the watch window">${esc(watchSiteName())} series page${EXT13}</button>` : ""}</div>` : ""}
-      <div class="alsoon" id="e_also" hidden></div>
-      <div class="wprog" id="e_wprog" hidden></div></div>
+      <div class="facts"><span class="score ${s.score?"":"none"}">${s.score?"★ "+s.score.toFixed(2):"No score"}</span>${premiereLabel(s)?`<span>${esc(premiereLabel(s))}</span>`:""}<span>${esc(s.status||"")}</span>${s.total_episodes?`<span>${s.total_episodes} eps</span>`:""}${nextText(s)?`<span style="color:var(--blue)">${esc(nextText(s))}</span>`:""}</div>
+      <div class="mrows">
+        ${s.anilist_id || s.mal_url ? `<div class="mrow"><span class="ml">Links</span><span class="mbtns">
+          ${s.anilist_id ? `<button type="button" class="svcbtn" id="e_al" title="This show on AniList">AniList${EXT13}</button>` : ""}
+          ${s.mal_url ? `<button type="button" class="svcbtn" id="e_open" title="This show on MyAnimeList">MyAnimeList${EXT13}</button>` : ""}</span></div>` : ""}
+        <div class="mrow" id="e_also" hidden></div>
+      </div></div>
     <div class="mside">
       ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
-      <button type="button" class="linkbtn" id="e_del">Remove show</button>
+      <div class="mprog" id="e_wprog" hidden></div>
     </div>
   </div>
   <div class="mtabs" role="tablist">
     <button type="button" role="tab" id="t_eps" aria-selected="true" aria-controls="epPanel">Episodes <span id="t_epsn"></span></button>
-    <button type="button" role="tab" id="t_about" aria-selected="false" aria-controls="aboutPanel"${torrentsOn(s) ? "" : " hidden"}>About &amp; tracking</button>
+    <button type="button" role="tab" id="t_about" aria-selected="false" aria-controls="aboutPanel">About</button>
+    <button type="button" role="tab" id="t_trk" aria-selected="false" aria-controls="trkPanel"${torrentsOn(s) ? "" : " hidden"}>Tracking</button>
     <div class="mswitches">
       ${trackOnly() ? "" : `<button type="button" class="sw" id="e_dl" role="switch" aria-checked="${s.download===false?"false":"true"}" title="When on, new episodes of this show are sent to your torrent app"><span class="knob"></span>Download torrents</button>`}
-      <button type="button" class="sw" id="e_names" role="switch" aria-checked="${S.settings.show_episode_names?"true":"false"}"><span class="knob"></span>Show episode names &amp; stills <small>(may spoil)</small></button>
+      <button type="button" class="sw" id="e_names" role="switch" aria-checked="${S.settings.show_episode_names?"true":"false"}"><span class="knob"></span>Episode names <small>(may spoil)</small></button>
     </div>
   </div>
   <div class="mbody" id="epPanel" role="tabpanel"><div class="epmsg">Loading episodes…</div></div>
   <div class="mbody" id="aboutPanel" role="tabpanel" hidden>
-    <div class="facts">${s.studios?.length?`<span><b>Studio</b> ${esc(s.studios.join(", "))}</span>`:""}${s.genres?.length?`<span><b>Genres</b> ${esc(s.genres.join(", "))}</span>`:""}
-      ${airedTs(s)?`<span><b>Last aired</b> ${esc(new Date(airedTs(s)*1000).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"}))}${s.last_aired_ep!=null?" (ep "+esc(epOf(s, s.last_aired_ep))+")":""}</span>`:""}
-      <span><b>Checked</b> <span id="chk">${ago(s.last_checked_at)}</span></span></div>
-    ${s.needs_review ? `<div class="err warn">This show was auto-matched on AniList from your old config — check the artwork and title, or paste the correct AniList / MAL link below.</div>` : ""}
-    ${s.last_error ? `<div class="err">Last check failed: ${esc(s.last_error)}</div>` : ""}
-    <div class="syn">${esc(s.synopsis||"")}</div>
+    <div class="about">
+      <div class="amain">
+        ${s.needs_review ? `<div class="err warn" style="margin:0">This show was auto-matched on AniList from your old config. Check the artwork and title, or paste the correct AniList / MAL link under Matching.</div>` : ""}
+        ${infoPanel(s)}
+        ${(s.genres || []).length ? `<div class="chips" aria-label="Genres">${s.genres.map(g => `<span>${esc(g)}</span>`).join("")}</div>` : ""}
+        ${s.synopsis ? `<div class="syn">${esc(s.synopsis)}</div>` : ""}
+      </div>
+      <aside class="aside">
+        <p class="sect">Matching</p>
+        <label class="f">AniList or MyAnimeList link<input id="e_mal" placeholder="https://anilist.co/anime/…" value="${esc(s.anilist_id ? "https://anilist.co/anime/"+s.anilist_id : (s.mal_url||""))}"></label>
+        <label class="f">Episodes before this season
+          <span class="offrow"><input id="e_off" type="number" step="1" min="0" value="${s.watch_offset||0}"><span id="e_offx">${esc(offEx(s.watch_offset))}</span></span>
+          <span class="hint" style="margin:0">For releases that keep counting from earlier seasons, e.g. 48 if “episode 57” is this season's episode 9. Set automatically; 0 means the numbers already match.</span></label>
+        <button class="btn red" id="e_save_a" style="align-self:flex-start">Save</button>
+        <div class="err" id="e_err_a" style="margin:0"></div>
+        <button type="button" class="btn dangerline" id="e_del">Remove show…</button>
+      </aside>
+    </div>
+  </div>
+  <div class="mbody trk" id="trkPanel" role="tabpanel" hidden>
+    <p class="topline">Last checked <span id="chk">${ago(s.last_checked_at)}</span>${airedTs(s) ? ` · last aired ${esc(dayLabel(airedTs(s)))}${s.last_aired_ep != null ? " (ep " + esc(epOf(s, s.last_aired_ep)) + ")" : ""}` : ""}</p>
+    ${s.last_error ? `<div class="err" style="margin:0 0 10px">Last check failed: ${esc(s.last_error)}</div>` : ""}
     <div class="form">
       <label class="f">Search title (as in release names)
         <input id="e_title" list="e_alts" value="${esc(s.search_title)}"><datalist id="e_alts">${alts.map(a=>`<option value="${esc(a)}">`).join("")}</datalist></label>
       <label class="f">Release group<select id="e_group">${groupOptions(s.group)}</select></label>
-      <label class="f">${trackOnly() ? "Latest episode out" : "Current episode (latest downloaded)"}<input id="e_ep" type="number" min="0" step="1" value="${s.last_episode||0}">${+s.watch_offset ? `<span class="hint">As numbered in release names — season episode ${epOf(s, s.last_episode)}</span>` : ""}</label>
-      <label class="f full" style="grid-column:span 2">AniList or MyAnimeList link<input id="e_mal" placeholder="https://anilist.co/anime/… or https://myanimelist.net/anime/…" value="${esc(s.anilist_id ? "https://anilist.co/anime/"+s.anilist_id : (s.mal_url||""))}"></label>
-      <label class="f">Watch episode offset<input id="e_off" type="number" step="1" value="${s.watch_offset||0}"><span class="hint">Subtracted from the episode number for watch links (e.g. 48 if ep 57 is season 3 ep 9).</span></label>
+      <label class="f">${trackOnly() ? "Latest episode out" : "Current episode"}<input id="e_ep" type="number" min="0" step="1" value="${s.last_episode||0}">${+s.watch_offset ? `<span class="hint">As numbered in release names: this season's episode ${epOf(s, s.last_episode)}</span>` : ""}</label>
       <div class="full formfoot"><label class="chk"><input type="checkbox" id="e_paused" ${s.paused?"checked":""}> Pause tracking (don't check for new episodes)</label>
-        <button class="btn red" id="e_save">Save</button></div>
+        <span style="display:flex;gap:8px"><button class="btn" id="e_test">Search for Torrents</button><button class="btn red" id="e_save">Save</button></span></div>
     </div>
     <div class="err" id="e_err"></div>
-    <div class="bar">
-      <button class="btn" id="e_test">Search for Torrents</button>
-    </div>
     <div class="preview" id="e_prev"></div>
     <div class="hist"><h3>Available torrents</h3><div id="e_hist">${downloadsHtml(s)}</div></div>
   </div>`;
   $("#ov").classList.add("open"); $("#ov").scrollTop = 0;
   renderAlso(s); refreshShowLinks(s);
-  const tab = which => { const eps = which === "eps";
-    $("#t_eps").setAttribute("aria-selected", eps); $("#t_about").setAttribute("aria-selected", !eps);
-    $("#epPanel").hidden = !eps; $("#aboutPanel").hidden = eps; $("#e_names").hidden = !eps };
-  $("#t_eps").onclick = () => tab("eps"); $("#t_about").onclick = () => tab("about");
+  const panels = {eps: ["#t_eps", "#epPanel"], about: ["#t_about", "#aboutPanel"], trk: ["#t_trk", "#trkPanel"]};
+  const tab = which => { for(const [k, [t, p]] of Object.entries(panels)){ $(t).setAttribute("aria-selected", k === which); $(p).hidden = k !== which }
+    $("#e_names").hidden = which !== "eps" };
+  $("#t_eps").onclick = () => tab("eps"); $("#t_about").onclick = () => tab("about"); $("#t_trk").onclick = () => tab("trk");
   $("#e_names").onclick = async () => {
     const v = !S.settings.show_episode_names; S.settings.show_episode_names = v;
     $("#e_names").setAttribute("aria-checked", v);
@@ -1391,25 +1477,30 @@ function openShow(id){
   };
   epView = {id, lo:null, data:null};
   loadEpisodes(s, null);
-  const err = $("#e_err");
   setPlayBtn(s);
   renderWProg(s);
   if($("#e_dl")) $("#e_dl").onclick = async () => {
     const b = $("#e_dl"), on = b.getAttribute("aria-checked") !== "true";
-    const showTab = v => { $("#t_about").hidden = !v; if(!v && $("#t_about").getAttribute("aria-selected") === "true") tab("eps") };
+    const showTab = v => { $("#t_trk").hidden = !v; if(!v && $("#t_trk").getAttribute("aria-selected") === "true") tab("eps") };
     b.setAttribute("aria-checked", on); showTab(on);
     try{ await api(`/api/shows/${id}/update`, {download: on}); s.download = on;
       toast(on ? "Torrent downloads on — new episodes go to your torrent app" : "Torrent downloads off — list only"); poll() }
     catch(e){ b.setAttribute("aria-checked", !on); showTab(!on); toast(e.message) }
   };
-  if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
   bindHist(s);
+  $("#e_off").oninput = () => { $("#e_offx").textContent = offEx($("#e_off").value) };
+  $("#modal").querySelectorAll("[data-studio]").forEach(b => b.onclick = () => api("/api/open", {target: b.dataset.studio}).catch(e => toast(e.message)));
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), {btn: $("#e_test"), titleEl: $("#e_title"), groupEl: $("#e_group"), titles: alts, showId: id});
   if($("#e_open")) $("#e_open").onclick = () => api("/api/open",{target:s.mal_url});
   if($("#e_al")) $("#e_al").onclick = () => api("/api/open",{target:"https://anilist.co/anime/"+s.anilist_id});
-  $("#e_del").onclick = async () => { if(!confirm(`Stop tracking “${s.title}”?`)) return; await api(`/api/shows/${id}/delete`,{}); closeModal(); poll() };
-  $("#e_save").onclick = async () => {
-    err.textContent = ""; $("#e_save").disabled = true;
+  $("#e_del").onclick = async () => {
+    const name = s.title_english || s.title;
+    if(!await confirmBox(`Remove “${name}”?`, "It stops being tracked, and its watched episodes and settings are removed from the app. Your AniList list and any files already downloaded aren't touched.", "Remove show")) return;
+    try{ await api(`/api/shows/${id}/delete`,{}); closeModal(); toast(`Removed ${name}`); poll() }catch(e){ toast(e.message) }
+  };
+  // one save for both tabs: every field is on the page, whichever tab is showing
+  const save = async (btn, err) => {
+    err.textContent = ""; btn.disabled = true;
     try{
       const mal = $("#e_mal").value.trim();
       const curLink = s.anilist_id ? "https://anilist.co/anime/"+s.anilist_id : (s.mal_url||"");
@@ -1418,13 +1509,15 @@ function openShow(id){
       if(mal && mal !== curLink){
         // a new season link usually needs a new offset: let the app work it out unless you typed one
         const r = await api(`/api/shows/${id}/relink`, {mal_url: mal, reset_offset: !offTyped});
-        if(!offTyped){ off = +r.watch_offset||0; if(off) toast(`Episode numbering continues from earlier seasons — watch offset set to ${off}`) }
+        if(!offTyped){ off = +r.watch_offset||0; if(off) toast(`Episode numbering continues from earlier seasons — ${off} episodes before this season`) }
       }
       await api(`/api/shows/${id}/update`, {search_title:$("#e_title").value, group:$("#e_group").value,
         last_episode:+$("#e_ep").value||0, watch_offset:off, paused:$("#e_paused").checked, needs_review:false});
       closeModal(); toast("Saved"); poll();
-    }catch(e){ err.textContent = e.message; $("#e_save").disabled = false }
+    }catch(e){ err.textContent = e.message; btn.disabled = false }
   };
+  $("#e_save").onclick = () => save($("#e_save"), $("#e_err"));
+  $("#e_save_a").onclick = () => save($("#e_save_a"), $("#e_err_a"));
 }
 function refreshOpenShow(){ const s = S.shows.find(x=>x.id===openId); const c = $("#chk"); if(s && c) c.textContent = ago(s.last_checked_at) }
 
@@ -1436,7 +1529,7 @@ function askDownload(title){
     const d = document.createElement("div"); d.className = "askdlg";
     d.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-labelledby="ask_h">
       <h3 id="ask_h">Download episodes too?</h3>
-      <p>Add <b>${esc(title)}</b> to the torrent downloads, or just to your list? You can change this later in the show's About &amp; tracking tab.</p>
+      <p>Add <b>${esc(title)}</b> to the torrent downloads, or just to your list? You can change this later with the show's Download torrents switch.</p>
       <div class="opts"><button type="button" class="btn red" data-v="1">Add &amp; download torrents<small>New episodes are sent to your torrent app automatically</small></button>
         <button type="button" class="btn" data-v="0">Just add to my list<small>Track episodes and get notified, but don't download</small></button></div>
       <button type="button" class="cancel" data-v="">Cancel</button></div>`;

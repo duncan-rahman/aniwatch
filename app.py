@@ -289,8 +289,8 @@ def _title_key(t: str) -> str:
 # --- AniList metadata ---------------------------------------------------------
 
 ANILIST_MEDIA = ("id idMal title{romaji english} synonyms coverImage{extraLarge large} bannerImage "
-                 "averageScore season seasonYear episodes status description genres "
-                 "studios(isMain:true){nodes{name}} startDate{year month} endDate{year month day} "
+                 "averageScore season seasonYear episodes status description genres format "
+                 "studios(isMain:true){nodes{name siteUrl}} startDate{year month day} endDate{year month day} "
                  "nextAiringEpisode{episode airingAt}")
 _AL_STATUS = {"FINISHED": "Finished Airing", "RELEASING": "Currently Airing", "HIATUS": "Currently Airing",
               "NOT_YET_RELEASED": "Not yet aired", "CANCELLED": "Finished Airing"}
@@ -341,6 +341,9 @@ def _anilist_to_meta(m: dict) -> dict:
     if end.get("year") and end.get("month"):
         aired_to = time.mktime((end["year"], end["month"], end.get("day") or 1, 12, 0, 0, 0, 0, -1))
     start = m.get("startDate") or {}
+    aired_from = None
+    if start.get("year") and start.get("month"):
+        aired_from = time.mktime((start["year"], start["month"], start.get("day") or 1, 12, 0, 0, 0, 0, -1))
     nxt = m.get("nextAiringEpisode") or {}
     idmal = m.get("idMal")
     meta = {
@@ -353,6 +356,11 @@ def _anilist_to_meta(m: dict) -> dict:
         "total_episodes": m.get("episodes"), "status": _AL_STATUS.get(m.get("status") or "", ""),
         "aired_to": aired_to, "synopsis": _strip_html(m.get("description") or ""),
         "genres": m.get("genres") or [], "studios": [n["name"] for n in ((m.get("studios") or {}).get("nodes") or [])],
+        # for the About tab: TV / Movie / OVA…, first air date, and each studio's AniList page
+        "format": m.get("format") or "", "aired_from": aired_from,
+        "studio_links": [{"name": n["name"], "url": n.get("siteUrl") or ""}
+                         for n in ((m.get("studios") or {}).get("nodes") or [])
+                         if re.match(r"https://anilist\.co/studio/", n.get("siteUrl") or "")],
         "anilist_id": m["id"], "banner_url": m.get("bannerImage"),
         "next_airing_ep": nxt.get("episode"), "next_airing_at": nxt.get("airingAt"),
         "anilist_checked_at": time.time(), "meta_updated_at": time.time(),
@@ -1022,7 +1030,8 @@ def ensure_anilist(show: dict, force: bool = False) -> None:
     """Keep AniList id, banner and next-episode date fresh (daily at most unless forced)."""
     if not (show.get("anilist_id") or show.get("mal_id")):
         return
-    if not force and time.time() - (show.get("anilist_checked_at") or 0) < 86400:
+    # (shows saved before format / studio links were kept get them on the next run, not a day later)
+    if not force and "format" in show and time.time() - (show.get("anilist_checked_at") or 0) < 86400:
         ensure_banner(show)
         return
     try:
@@ -1034,7 +1043,8 @@ def ensure_anilist(show: dict, force: bool = False) -> None:
     with STORE.lock:
         show["anilist_checked_at"] = time.time()
         if meta:
-            for k in ("anilist_id", "banner_url", "next_airing_ep", "next_airing_at", "score", "status"):
+            for k in ("anilist_id", "banner_url", "next_airing_ep", "next_airing_at", "score", "status",
+                      "format", "aired_from", "aired_to", "studio_links", "genres", "studios"):
                 show[k] = meta.get(k)
             if not show.get("mal_id") and meta.get("mal_id"):
                 show["mal_id"], show["mal_url"] = meta["mal_id"], meta["mal_url"]
@@ -2939,7 +2949,7 @@ class Api(BaseHTTPRequestHandler):
             elif target == "tmdb_api":
                 os.startfile("https://www.themoviedb.org/settings/api")
             elif isinstance(target, str) and re.fullmatch(
-                    r"https://(?:myanimelist\.net|anilist\.co)/anime/\d+[^\s\"']*", target):
+                    r"https://(?:(?:myanimelist\.net|anilist\.co)/anime|anilist\.co/studio)/\d+[^\s\"']*", target):
                 os.startfile(target)
             else:
                 raise ApiError("not allowed")
