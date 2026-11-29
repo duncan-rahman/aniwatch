@@ -168,6 +168,7 @@ main{padding-bottom:60px}
 .syn{color:var(--fg2);font-size:13.5px;max-height:110px;overflow:auto;margin-bottom:14px;white-space:pre-line}
 .form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
 .form .full{grid-column:1/-1}
+.form .formfoot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .form.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
 .drawer .form label.f{justify-content:flex-end}  /* labels that wrap to two lines don't push their box out of line */
@@ -180,6 +181,9 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview.on{display:block}
 .preview div{padding:5px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px}
 .preview div b{color:var(--green);min-width:52px}
+.preview .pvrow{align-items:center}
+.preview .pvrow .tt{flex:1;min-width:0}
+.preview .mini{min-height:26px;font-size:12px}
 .preview .msg{color:var(--mut)}
 .preview.tall{max-height:420px}
 .preview .pvbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px 6px 12px;background:var(--panel2);border-bottom:1px solid var(--line)}
@@ -191,12 +195,19 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview .sug .hint{display:block;margin:0 0 6px;font-size:12px}
 .preview .srow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
 .preview .srow:last-child{border-bottom:0}
-.preview .srow .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.preview .srow .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:0;border:0}
 .preview .srow .st b{color:var(--ink,#2f2924);min-width:0;font-size:13px}
 .preview .srow .st span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .preview .srow .btn{padding:5px 12px;font-size:12.5px;flex:none}
 .preview .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--panel2);color:var(--mut);margin-left:6px;vertical-align:1px}
-.hist{margin-top:18px}
+.hist{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
+.mside{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none;padding-bottom:6px}
+.mswitches{margin-left:auto;display:flex;align-items:center;gap:24px}
+.mswitches .sw{margin-left:0}
+.linkbtn{background:none;border:0;padding:4px 2px;font:inherit;font-size:12.5px;color:var(--fg3);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.linkbtn:hover,.linkbtn:focus-visible{color:var(--red,#b04a2e)}
+.tst{font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;letter-spacing:.04em;text-transform:uppercase;line-height:16px;white-space:nowrap;border:1px solid var(--border);color:var(--fg3);background:var(--panel2)}
+.tst.added{color:#2f5d73;background:#e2edf2;border-color:#b6cfdb}
 .hist h3{font-size:14px;margin:0 0 6px;color:var(--fg2)}
 .hrow{font-size:12.5px;color:var(--fg3);padding:4px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
 .hrow b{color:var(--fg);min-width:64px}
@@ -368,6 +379,9 @@ button.status:hover,button.status:focus-visible{border-color:var(--border);color
 .implist{display:flex;flex-direction:column;max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff;margin:12px 0}
 .improw{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid #f0e8dc;cursor:pointer}
 .improw:last-child{border-bottom:0}
+.improw .btn{flex:none;padding:5px 12px;font-size:12.5px}
+.imptop{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.impask{position:sticky;bottom:0;display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid var(--border);border-radius:6px;background:var(--panel2);box-shadow:0 -6px 18px #2f29241f}
 .improw img,.improw .ph{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--panel2);flex:none}
 .improw .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .improw .nm small{color:var(--mut);font-size:12px}
@@ -463,23 +477,46 @@ function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on
 function downloadsHtml(s){
   const lf = s.local_files || {}, off = +s.watch_offset || 0, hist = s.history || [];
   const isLocal = ep => lf[String(+ep)] != null;
-  const playBtn = ep => `<button class="mini" data-lplay="${ep}" aria-label="Play episode ${ep} from your PC">${PLAY}&nbsp;Play</button>`;
-  const pcPill = `<span class="pc" title="The file is on your PC">On PC</span>`;
+  const playBtn = ep => `<button class="mini" data-lplay="${ep}" aria-label="Play episode ${ep} from your PC">${PLAY}&nbsp;Play</button>`
+    + `<button class="mini" data-lreveal="${ep}" aria-label="Show episode ${ep}'s file in its folder" title="Show the file in its folder">${FOLDER}&nbsp;Go to file</button>`;
+  const pcPill = `<span class="pc" title="The file is in your library folders">Downloaded</span>`;
+  // not on the PC yet: sent to the torrent app, or only seen on the torrent site
+  const siteBtn = h => !canView(h.site, h.page) ? "" : `<button class="mini" data-tpage="${esc(h.title)}" title="Open this release's page on ${esc(h.site || "the torrent site")}">${esc(h.site || "Site")}${EXT13}</button>`;
+  const appBtn = h => h.tracked ? "" : `<button class="mini" data-topen="${esc(h.title)}" title="Open this torrent in your torrent app (it comes up on it and says it's already added)">${MAGNET16}&nbsp;Torrent app</button>`;
+  const sentPill = h => h.tracked ? `<span class="tst" title="Found on ${esc(h.site || "the torrent site")}, not sent to your torrent app">Not added</span>`
+                                  : `<span class="tst added" title="Sent to your torrent app; not in your library folders yet">Added</span>`;
   const covered = new Set();
   const rows = hist.map(h => {
     if(h.pack){
       const inPack = Object.keys(lf).filter(k => h.last && +k - off >= (h.first||1) && +k - off <= h.last);
       inPack.forEach(k => covered.add(+k));
-      return `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span>${inPack.length ? `<span class="pc" title="Episodes of this pack on your PC">${inPack.length} on PC</span>` : ""}<span>${ago(h.at)}</span></div>`;
+      return `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span>${inPack.length ? `<span class="pc" title="Episodes of this pack in your library folders">${inPack.length} downloaded</span>` : sentPill(h)}<span>${ago(h.at)}</span>${appBtn(h)}${siteBtn(h)}</div>`;
     }
     covered.add(+h.ep);
     const here = isLocal(h.ep);
-    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : ""}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : s.can_watch ? `<button class="mini" data-hwatch="${h.ep}" aria-label="Watch episode ${h.ep}">${PLAY}&nbsp;Watch</button>` : ""}</div>`;
+    const add = !here && h.tracked && torrentsOn(s) ? `<button class="mini" data-tadd="${esc(h.title)}" aria-label="Send episode ${h.ep} to your torrent app" title="Send this release to your torrent app">+&nbsp;Add</button>` : "";
+    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : sentPill(h)}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : add}${appBtn(h)}${siteBtn(h)}</div>`;
   });
   const extra = Object.keys(lf).map(Number).filter(ep => !covered.has(ep)).sort((a, b) => b - a)
     .map(ep => `<div class="hrow"><b>ep ${ep}</b><span class="tt" title="${esc(lf[String(ep)].name)}">${esc(lf[String(ep)].name)}</span>${pcPill}<span>${ago(lf[String(ep)].at)}</span>${playBtn(ep)}</div>`);
   return extra.concat(rows).join("") || '<div class="hint">None yet.</div>';
 }
+function canView(site, page){ return !!page || (S.sites || []).some(x => x.name === site && (x.type || "nyaa") === "nyaa") }
+function bindHist(s){ const box = $("#e_hist"), id = s.id; if(!box) return;
+  box.querySelectorAll("[data-lplay]").forEach(b => b.onclick = () => playFile(id, +b.dataset.lplay));
+  box.querySelectorAll("[data-lreveal]").forEach(b => b.onclick = () => api("/api/reveal", {id, ep: +b.dataset.lreveal}).catch(er => toast(er.message)));
+  box.querySelectorAll("[data-tpage]").forEach(b => b.onclick = () => api(`/api/shows/${id}/release_page`, {title: b.dataset.tpage}).catch(er => toast(er.message)));
+  box.querySelectorAll("[data-topen]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try{ await api(`/api/shows/${id}/open_torrent`, {title: b.dataset.topen}); toast("Opened in your torrent app") }
+    catch(er){ toast(er.message) }
+    b.disabled = false });
+  box.querySelectorAll("[data-tadd]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "Adding…";
+    try{ const r = await api(`/api/shows/${id}/add_torrent`, {title: b.dataset.tadd});
+      s.history = r.history; box.innerHTML = downloadsHtml(s); bindHist(s); toast("Sent to your torrent app") }
+    catch(e){ toast(e.message); b.disabled = false; b.innerHTML = "+&nbsp;Add" }
+  }) }
 function ago(ts){ if(!ts) return "never"; const s=now()-ts; if(s<60) return "just now"; if(s<3600) return Math.floor(s/60)+"m ago"; if(s<DAY) return Math.floor(s/3600)+"h ago"; return Math.floor(s/DAY)+"d ago" }
 function until(ts){ const s=ts-now(); if(s<=60) return "in <1m"; if(s<3600) return "in "+Math.round(s/60)+"m"; return "in "+(s/3600).toFixed(1)+"h" }
 function hash(str){ let h=0; for(const c of String(str)) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h) }
@@ -521,6 +558,8 @@ function currentKey(){ const d=new Date(); return keyOf({season: SEASON_BY_MONTH
 function isNew(s){ return s.last_download_at && now() - s.last_download_at < DAY }
 function isAdded(s){ return !s.imported && s.added_at && now() - s.added_at < 14*DAY }
 function trackOnly(){ return S && S.settings.download_method === "none" }
+// torrent downloads on for this show: only then does the About & tracking tab (search, group, torrents) apply
+function torrentsOn(s){ return !trackOnly() && s.download !== false }
 
 /* ---------- controls ---------- */
 $("#sort").value = prefs.sort || "season";
@@ -535,7 +574,14 @@ $("#hidew").onchange = () => { page = 0; savePrefs(); render(true) };
 $("#dir").onclick = () => { desc=!desc; $("#dir").textContent = desc?"↓":"↑"; savePrefs(); render(true) };
 $("#q").oninput = () => { page = 0; render(true) };
 $("#status").onclick = async () => { if(S && S.status.state === "checking") return; await api("/api/check_all",{}); toast("Checking all shows…"); poll() };
-$("#addBtn").onclick = openAdd;
+$("#addBtn").onclick = () => {
+  if(!(S && S.anilist && S.anilist.connected)) return openAdd();
+  popMenu($("#addBtn"), [
+    {label: `${LINK16} Add from link`, run: openAdd},
+    {label: `${ALOGO16} Add from AniList`, run: openAniListImport}]);
+};
+function setAddBtn(){ const on = !!(S && S.anilist && S.anilist.connected), b = $("#addBtn");
+  b.innerHTML = on ? "＋ Add anime ▾" : "＋ Add anime"; on ? b.setAttribute("aria-haspopup", "menu") : b.removeAttribute("aria-haspopup") }
 $("#recBtn").onclick = openRecommend;
 $("#setBtn").onclick = openSettings;
 $("#actBtn").onclick = () => { $("#settings").classList.remove("open"); renderActivity(); $("#activity").classList.add("open"); markSeen() };
@@ -916,7 +962,7 @@ function renderActivity(){
     `<div class="act ${a.level}"><time>${new Date(a.at*1000).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})}</time><span>${esc(a.msg)}</span></div>`).join("") || '<p class="hint">No activity yet.</p>';
 }
 async function poll(){
-  try{ S = await api("/api/state"); render(); renderStatus(); if(openId) refreshOpenShow() }
+  try{ S = await api("/api/state"); render(); renderStatus(); setAddBtn(); if(openId) refreshOpenShow() }
   catch(e){ console.error(e) }
 }
 setInterval(poll, 4000);
@@ -949,6 +995,9 @@ function closeMenu(){ document.querySelectorAll(".pmenu").forEach(m => m.remove(
 // ---- official streaming services (AniList links) ----
 const TV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v12H3zM8 21h8M12 17v4"/></svg>';
 const PLAY16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
+const MAGNET16 = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4"/></svg>';
+const LINK16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>';
+const ALOGO16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.4 3 0 21h5l1.1-3.3h6.8L14 21h5L12.6 3zm1 10.7 2.1-6.4 2.1 6.4zM17 3v18h4.7l.3-.1V8.3c0-.5.3-.9.8-.9H24V3z"/></svg>';
 const FOLDER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>';
 const GLOBE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>';
 let SVC = {};  // site -> {icon, color}, from /api/stream_services
@@ -1184,10 +1233,16 @@ function groupOptions(sel){
   const g = S.groups.slice(); if(sel && !g.includes(sel)) g.push(sel);
   return `<option value="">Any (priority order)</option>` + g.map(x => `<option ${x===sel?"selected":""}>${esc(x)}</option>`).join("");
 }
-function previewHtml(r){
+function previewHtml(r, show){
   if(r.errors?.length && !r.releases.length) return `<div class="msg">Search failed: ${esc(r.errors.join("; "))}</div>`;
   if(!r.releases.length) return `<div class="msg">No releases found from your release groups.</div>`;
-  return r.releases.slice().reverse().map(x => `<div><b>ep ${x.ep}</b><span>${esc(x.title)}</span></div>`).join("");
+  // in a show's details (downloads on): each result can be sent; ones already sent say so
+  const sent = new Set(show ? (show.history || []).filter(h => !h.tracked).map(h => h.title) : []);
+  const act = x => !show || !torrentsOn(show) ? ""
+    : sent.has(x.title) ? `<span class="tst added">Added</span>`
+    : `<button type="button" class="mini" data-pvadd="${esc(x.key)}" aria-label="Send episode ${esc(x.ep)} to your torrent app">+&nbsp;Add</button>`;
+  const page = x => !canView(x.site, x.page) ? "" : `<button type="button" class="mini" data-pvpage="${esc(x.key)}" title="Open this release's page on ${esc(x.site || "the torrent site")}">${esc(x.site || "Site")}${EXT13}</button>`;
+  return r.releases.slice().reverse().map(x => `<div class="pvrow"><b>ep ${x.ep}</b><span class="tt">${esc(x.title)}</span>${page(x)}${act(x)}</div>`).join("");
 }
 // ctx: {titleEl, groupEl, titles (other names for the show), showId}
 async function runPreview(btn, box, ctx){
@@ -1195,9 +1250,19 @@ async function runPreview(btn, box, ctx){
   const titles = [...new Set([title, ...(ctx.titles || [])].filter(Boolean))];
   btn.disabled = true; box.classList.remove("tall"); box.classList.add("on"); box.innerHTML = `<div class="msg">Searching…</div>`;
   let r = null;
-  const bar = `<div class="pvbar"><span>Search results</span><button type="button" data-pvclose aria-label="Hide search results">✕ Hide</button></div>`;
-  try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = bar + previewHtml(r) }
-  catch(e){ box.innerHTML = bar + `<div class="msg">${esc(e.message)}</div>` }
+  const show = ctx.showId ? S.shows.find(x => x.id === ctx.showId) : null;
+  const bar = n => `<div class="pvbar"><span>Torrent search · ${esc(group || "any group")}${n == null ? "" : ` · ${n} found`}</span><button type="button" data-pvclose aria-label="Hide search results">✕ Hide</button></div>`;
+  try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = bar(r.releases.length) + previewHtml(r, show) }
+  catch(e){ box.innerHTML = bar() + `<div class="msg">${esc(e.message)}</div>` }
+  box.querySelectorAll("[data-pvpage]").forEach(b => b.onclick = () => api("/api/release_page", {key: b.dataset.pvpage}).catch(er => toast(er.message)));
+  box.querySelectorAll("[data-pvadd]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "Adding…";
+    try{ const res = await api("/api/grab_ep", {key: b.dataset.pvadd, show_id: show.id});
+      show.history = res.history; b.outerHTML = `<span class="tst added">Added</span>`;
+      if($("#e_hist")){ $("#e_hist").innerHTML = downloadsHtml(show); bindHist(show) }
+      toast("Sent to your torrent app") }
+    catch(er){ toast(er.message); b.disabled = false; b.innerHTML = "+&nbsp;Add" }
+  });
   const hide = box.querySelector("[data-pvclose]");
   if(hide) hide.onclick = () => { box.classList.remove("on", "tall"); box.innerHTML = ""; btn.focus() };
   btn.disabled = false;
@@ -1228,6 +1293,7 @@ async function suggestGroups(box, ctx, titles){
       <span class="hint">${r.groups.length ? "Or grab" : "Nobody releases this show as single episodes (common for Netflix and finished shows). Grab"} a whole season in one torrent instead.</span>
       ${r.packs.map(p => `<div class="srow"><div class="st"><b>${esc(p.group || "No group tag")}${p.res_ok ? "" : `<span class="pill">Not ${esc(S.settings.resolution || "")}</span>`}</b>
         <span title="${esc(p.title)}">${[p.size, p.seeders != null ? p.seeders + " seeders" : "", when(p.published)].filter(Boolean).map(esc).join(" · ")} · ${esc(p.title)}</span></div>
+        ${canView(p.site, p.page) ? `<button type="button" class="btn" data-pvpage="${esc(p.key)}" title="Open this pack's page on ${esc(p.site || "the torrent site")}">View${EXT13}</button>` : ""}
         ${trackOnly() ? "" : `<button type="button" class="btn" data-pack="${esc(p.key)}">Download pack</button>`}</div>`).join("")}</div>`;
   }
   if(!h) h = `<div class="sug msg">No releases found for “${esc(titles[0])}”${se} under any group either.${r.other_seasons.length ? ` There are releases for season ${r.other_seasons.join(", ")}, so check the show's title.` : " Try another name for the show in the search title box."}</div>`;
@@ -1240,6 +1306,7 @@ async function suggestGroups(box, ctx, titles){
     toast(`Using ${g.group}${g.search_as ? ` with search title “${g.search_as}”` : ""}. Save to keep it.`);
     runPreview(ctx.btn, box, ctx);
   });
+  box.querySelectorAll(".sug [data-pvpage]").forEach(b => b.onclick = () => api("/api/release_page", {key: b.dataset.pvpage}).catch(er => toast(er.message)));
   box.querySelectorAll("[data-pack]").forEach(b => b.onclick = async () => {
     b.disabled = true;
     try{ await api("/api/grab_pack", {key: b.dataset.pack, show_id: ctx.showId || null}); b.textContent = "Sent ✓"; toast("Sent to your torrent app") }
@@ -1267,16 +1334,21 @@ function openShow(id){
         ${s.can_watch && S.settings.watch_show_template ? `<button type="button" class="svcbtn" id="e_showpage" title="Opens this show's page on ${esc(watchSiteName())} (your watch link site) in the watch window">${esc(watchSiteName())} series page${EXT13}</button>` : ""}</div>` : ""}
       <div class="alsoon" id="e_also" hidden></div>
       <div class="wprog" id="e_wprog" hidden></div></div>
-    ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
+    <div class="mside">
+      ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
+      <button type="button" class="linkbtn" id="e_del">Remove show</button>
+    </div>
   </div>
   <div class="mtabs" role="tablist">
     <button type="button" role="tab" id="t_eps" aria-selected="true" aria-controls="epPanel">Episodes <span id="t_epsn"></span></button>
-    <button type="button" role="tab" id="t_about" aria-selected="false" aria-controls="aboutPanel">About &amp; tracking</button>
-    <button type="button" class="sw" id="e_names" role="switch" aria-checked="${S.settings.show_episode_names?"true":"false"}"><span class="knob"></span>Show episode names &amp; stills <small>(may spoil)</small></button>
+    <button type="button" role="tab" id="t_about" aria-selected="false" aria-controls="aboutPanel"${torrentsOn(s) ? "" : " hidden"}>About &amp; tracking</button>
+    <div class="mswitches">
+      ${trackOnly() ? "" : `<button type="button" class="sw" id="e_dl" role="switch" aria-checked="${s.download===false?"false":"true"}" title="When on, new episodes of this show are sent to your torrent app"><span class="knob"></span>Download torrents</button>`}
+      <button type="button" class="sw" id="e_names" role="switch" aria-checked="${S.settings.show_episode_names?"true":"false"}"><span class="knob"></span>Show episode names &amp; stills <small>(may spoil)</small></button>
+    </div>
   </div>
   <div class="mbody" id="epPanel" role="tabpanel"><div class="epmsg">Loading episodes…</div></div>
   <div class="mbody" id="aboutPanel" role="tabpanel" hidden>
-    ${trackOnly() ? "" : `<button type="button" class="sw" id="e_dl" role="switch" aria-checked="${s.download===false?"false":"true"}" style="margin:0 0 12px"><span class="knob"></span>Download torrents for this show <small>${s.download===false?"(off — list only)":"(new episodes go to your torrent app)"}</small></button>`}
     <div class="facts">${s.studios?.length?`<span><b>Studio</b> ${esc(s.studios.join(", "))}</span>`:""}${s.genres?.length?`<span><b>Genres</b> ${esc(s.genres.join(", "))}</span>`:""}
       ${airedTs(s)?`<span><b>Last aired</b> ${esc(new Date(airedTs(s)*1000).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"}))}${s.last_aired_ep!=null?" (ep "+esc(epOf(s, s.last_aired_ep))+")":""}</span>`:""}
       <span><b>Checked</b> <span id="chk">${ago(s.last_checked_at)}</span></span></div>
@@ -1290,18 +1362,15 @@ function openShow(id){
       <label class="f">${trackOnly() ? "Latest episode out" : "Current episode (latest downloaded)"}<input id="e_ep" type="number" min="0" step="1" value="${s.last_episode||0}">${+s.watch_offset ? `<span class="hint">As numbered in release names — season episode ${epOf(s, s.last_episode)}</span>` : ""}</label>
       <label class="f full" style="grid-column:span 2">AniList or MyAnimeList link<input id="e_mal" placeholder="https://anilist.co/anime/… or https://myanimelist.net/anime/…" value="${esc(s.anilist_id ? "https://anilist.co/anime/"+s.anilist_id : (s.mal_url||""))}"></label>
       <label class="f">Watch episode offset<input id="e_off" type="number" step="1" value="${s.watch_offset||0}"><span class="hint">Subtracted from the episode number for watch links (e.g. 48 if ep 57 is season 3 ep 9).</span></label>
-      <label class="chk full"><input type="checkbox" id="e_paused" ${s.paused?"checked":""}> Pause tracking (don't check for new episodes)</label>
+      <div class="full formfoot"><label class="chk"><input type="checkbox" id="e_paused" ${s.paused?"checked":""}> Pause tracking (don't check for new episodes)</label>
+        <button class="btn red" id="e_save">Save</button></div>
     </div>
     <div class="err" id="e_err"></div>
     <div class="bar">
-      <button class="btn red" id="e_save">Save</button>
-      <button class="btn" id="e_check">⟳ Check now</button>
-      <button class="btn" id="e_test">Test search</button>
-      <span class="spacer"></span>
-      <button class="btn danger" id="e_del">Remove</button>
+      <button class="btn" id="e_test">Search for Torrents</button>
     </div>
     <div class="preview" id="e_prev"></div>
-    <div class="hist"><h3>${trackOnly() ? "Episodes found" : "Downloads"}</h3>${downloadsHtml(s)}</div>
+    <div class="hist"><h3>Available torrents</h3><div id="e_hist">${downloadsHtml(s)}</div></div>
   </div>`;
   $("#ov").classList.add("open"); $("#ov").scrollTop = 0;
   renderAlso(s); refreshShowLinks(s);
@@ -1322,15 +1391,15 @@ function openShow(id){
   renderWProg(s);
   if($("#e_dl")) $("#e_dl").onclick = async () => {
     const b = $("#e_dl"), on = b.getAttribute("aria-checked") !== "true";
-    b.setAttribute("aria-checked", on); b.querySelector("small").textContent = on ? "(new episodes go to your torrent app)" : "(off — list only)";
-    try{ await api(`/api/shows/${id}/update`, {download: on}); toast(on ? "Torrent downloads on for this show" : "List only — torrents won't be downloaded for this show"); poll() }
-    catch(e){ b.setAttribute("aria-checked", !on); toast(e.message) }
+    const showTab = v => { $("#t_about").hidden = !v; if(!v && $("#t_about").getAttribute("aria-selected") === "true") tab("eps") };
+    b.setAttribute("aria-checked", on); showTab(on);
+    try{ await api(`/api/shows/${id}/update`, {download: on}); s.download = on;
+      toast(on ? "Torrent downloads on — new episodes go to your torrent app" : "Torrent downloads off — list only"); poll() }
+    catch(e){ b.setAttribute("aria-checked", !on); showTab(!on); toast(e.message) }
   };
   if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
-  $("#modal").querySelectorAll("[data-hwatch]").forEach(b => b.onclick = () => watch(id, b.dataset.hwatch));
-  $("#modal").querySelectorAll("[data-lplay]").forEach(b => b.onclick = () => playFile(id, +b.dataset.lplay));
+  bindHist(s);
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), {btn: $("#e_test"), titleEl: $("#e_title"), groupEl: $("#e_group"), titles: alts, showId: id});
-  $("#e_check").onclick = async () => { await api(`/api/shows/${id}/check`,{}); toast("Checking "+s.title+"…") };
   if($("#e_open")) $("#e_open").onclick = () => api("/api/open",{target:s.mal_url});
   if($("#e_al")) $("#e_al").onclick = () => api("/api/open",{target:"https://anilist.co/anime/"+s.anilist_id});
   $("#e_del").onclick = async () => { if(!confirm(`Stop tracking “${s.title}”?`)) return; await api(`/api/shows/${id}/delete`,{}); closeModal(); poll() };
@@ -1409,11 +1478,11 @@ function addStep2(m){
     <div class="form">
       <label class="f">Search title (as in release names)
         <input id="a_title" list="a_alts" value="${esc(m.title)}"><datalist id="a_alts">${alts.map(a=>`<option value="${esc(a)}">`).join("")}</datalist>
-        <span class="hint">Groups often shorten titles or drop “2nd Season”. Use Test search to check.</span></label>
+        <span class="hint">Groups often shorten titles or drop “2nd Season”. Use Search for Torrents to check.</span></label>
       <label class="f">Release group<select id="a_group">${groupOptions("")}</select></label>
       <label class="f">Already have up to episode<input id="a_ep" type="number" min="0" value="0"><span class="hint">0 grabs every episode that's out.</span></label>
     </div>
-    <div class="bar"><button class="btn red" id="a_add">Add…</button><button class="btn" id="a_test">Test search</button></div>
+    <div class="bar"><button class="btn red" id="a_add">Add…</button><button class="btn" id="a_test">Search for Torrents</button></div>
     <div class="preview" id="a_prev"></div>`;
   $("#a_test").onclick = () => runPreview($("#a_test"), $("#a_prev"), {btn: $("#a_test"), titleEl: $("#a_title"), groupEl: $("#a_group"), titles: alts});
   $("#a_add").onclick = async () => {
@@ -1576,28 +1645,49 @@ async function renderAniList(reload){
 async function openAniListImport(){
   $("#settings").classList.remove("open");
   openId = null;
-  $("#modal").setAttribute("aria-label", "Add shows from AniList");
+  $("#modal").setAttribute("aria-label", "Add from AniList");
   $("#modal").innerHTML = `<button class="close" onclick="closeModal()" aria-label="Close">✕</button>
-    <div style="padding:26px 30px"><h2 style="margin:0 0 6px">Add shows from your AniList list</h2>
-    <p class="hint" style="margin:0">Shows on your list that aren't in the app yet. They're added as list only (no torrent downloads; switch that on per show), with your AniList progress as watched.</p>
+    <div style="padding:26px 30px"><h2 style="margin:0 0 6px">Add from AniList</h2>
+    <p class="hint" style="margin:0">Everything on your AniList list. Add shows one at a time or all at once; your AniList progress comes in as watched.</p>
     <div id="imp"><div class="hint" style="padding:16px 0">Loading your list…</div></div></div>`;
   $("#ov").classList.add("open");
   let r;
   try{ r = await api("/api/anilist/list", {}) }catch(e){ $("#imp").innerHTML = `<div class="err">${esc(e.message)}</div>`; return }
-  const L = {CURRENT: "Watching", PLANNING: "Planning", PAUSED: "Paused", REPEATING: "Rewatching"};
-  if(!r.entries.length){ $("#imp").innerHTML = `<p class="hint" style="padding:16px 0">Everything on your AniList list is already here.</p>`; return }
-  $("#imp").innerHTML = `<div class="implist">${r.entries.map(e => `<label class="improw"><input type="checkbox" value="${e.id}" ${e.status === "CURRENT" ? "checked" : ""}>
-      ${e.cover && /^https:\/\//.test(e.cover) ? `<img src="${esc(e.cover)}" alt="">` : `<span class="ph"></span>`}
-      <span class="nm"><b>${esc(e.title)}</b><small>${esc([L[e.status] || e.status, e.progress ? `watched ${e.progress}${e.episodes ? " of " + e.episodes : ""}` : "", e.season, e.format].filter(Boolean).join(" · "))}</small></span></label>`).join("")}</div>
-    <div class="bar"><button class="btn red" id="imp_add">Add selected</button><span class="hint" id="imp_n" style="margin:0"></span></div>`;
-  const count = () => { const n = $("#imp").querySelectorAll("input:checked").length; $("#imp_n").textContent = `${n} selected`; $("#imp_add").disabled = !n };
-  $("#imp").querySelectorAll("input").forEach(i => i.onchange = count); count();
-  $("#imp_add").onclick = async () => {
-    const ids = [...$("#imp").querySelectorAll("input:checked")].map(i => +i.value);
-    $("#imp_add").disabled = true; $("#imp_add").textContent = "Adding…";
-    try{ const a = await api("/api/anilist/import", {ids}); closeModal(); toast(`Added ${a.added.length} show${a.added.length === 1 ? "" : "s"} from AniList`); poll() }
-    catch(e){ toast(e.message); $("#imp_add").disabled = false; $("#imp_add").textContent = "Add selected" }
+  const L = {CURRENT: "Watching", PLANNING: "Planning", PAUSED: "Paused", REPEATING: "Rewatching", COMPLETED: "Completed", DROPPED: "Dropped"};
+  if(!r.entries.length){ $("#imp").innerHTML = `<p class="hint" style="padding:16px 0">Your AniList list is empty.</p>`; return }
+  const E = r.entries, left = () => E.filter(e => !e.have);
+  const draw = () => {
+    const n = left().length;
+    $("#imp").innerHTML = `<div class="imptop"><span class="hint" style="margin:0">${E.length} on your list · ${E.length - n} already here</span>
+        <button type="button" class="btn red" id="imp_all" ${n ? "" : "disabled"}>Add all${n ? ` (${n})` : ""}</button></div>
+      <div class="implist">${E.map(e => `<div class="improw">
+        ${e.cover && /^https:\/\//.test(e.cover) ? `<img src="${esc(e.cover)}" alt="">` : `<span class="ph"></span>`}
+        <span class="nm"><b>${esc(e.title)}</b><small>${esc([L[e.status] || e.status, e.progress ? `watched ${e.progress}${e.episodes ? " of " + e.episodes : ""}` : "", e.season, e.format].filter(Boolean).join(" · "))}</small></span>
+        ${e.have ? `<span class="tst added">In your list</span>` : `<button type="button" class="btn" data-imp="${e.id}">＋ Add</button>`}</div>`).join("")}</div>
+      <div id="impask"></div>`;
+    $("#imp_all").onclick = () => ask(left().map(e => e.id));
+    $("#imp").querySelectorAll("[data-imp]").forEach(b => b.onclick = () => ask([+b.dataset.imp]));
   };
+  // before adding: download torrents for them, or list only?
+  const ask = ids => {
+    const one = ids.length === 1 ? E.find(e => e.id === ids[0]) : null, what = one ? `“${esc(one.title)}”` : `${ids.length} shows`;
+    $("#impask").innerHTML = `<div class="impask" role="dialog" aria-label="Track these shows?">
+      <b>Add ${what}: download torrents for new episodes?</b>
+      <span class="hint" style="margin:0">Episodes already out are left alone either way. You can change this per show later.</span>
+      <div class="bar" style="margin-top:8px">${trackOnly() ? "" : `<button type="button" class="btn red" data-dl="1">Download torrents</button>`}
+        <button type="button" class="btn" data-dl="0">List only</button><button type="button" class="btn" data-dl="x">Cancel</button></div></div>`;
+    $("#impask").scrollIntoView({block: "nearest"});
+    $("#impask").querySelector("button").focus();
+    $("#impask").querySelectorAll("[data-dl]").forEach(b => b.onclick = async () => {
+      if(b.dataset.dl === "x"){ $("#impask").innerHTML = ""; return }
+      $("#impask").querySelectorAll("button").forEach(x => x.disabled = true); b.textContent = "Adding…";
+      try{ const a = await api("/api/anilist/import", {ids, download: b.dataset.dl === "1"});
+        E.forEach(e => { if(ids.includes(e.id)) e.have = true }); draw();
+        toast(`Added ${a.added.length} show${a.added.length === 1 ? "" : "s"}${b.dataset.dl === "1" ? " · new episodes go to your torrent app" : " · list only"}`); poll() }
+      catch(e){ toast(e.message); $("#impask").innerHTML = "" }
+    });
+  };
+  draw();
 }
 async function renderStreamSettings(reload){
   const box = $("#s_stream"); if(!box) return;

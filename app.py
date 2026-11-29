@@ -512,6 +512,11 @@ def parse_rss(xml_bytes: bytes, site_name: str) -> list[dict]:
             torrent_url = link
         if not magnet and info_hash:
             magnet = build_magnet(info_hash, title)
+        page_link = link if enc is not None and enc.get("url") else ""  # <link> is the page when there's an enclosure
+        for cand in ((item.findtext("guid") or "").strip(), (item.findtext("comments") or "").strip(), page_link):
+            if re.match(r"https?://", cand, re.I) and cand != torrent_url and not cand.lower().endswith(".torrent"):
+                extra["page"] = cand
+                break
         if title and (magnet or torrent_url):
             published = None
             try:
@@ -675,6 +680,7 @@ def suggest_releases(titles: list[str]) -> dict:
             rng = [int(x) for x in re.findall(r"\d+", rm.group(0))][:2] if rm else None
             SUGGEST_CACHE[key] = {**it, "_season": c["season"], "_range": rng}
             packs.append({"key": key, "group": c["group"], "title": it["title"], "size": it.get("size", ""),
+                          "site": it.get("site"), "page": bool(it.get("page")),
                           "seeders": it.get("seeders"), "published": it.get("published"), "res_ok": res_ok})
             continue
         # single episodes: only groups the downloader can actually follow
@@ -826,6 +832,68 @@ def hand_off(item: dict, show: dict | None = None) -> str:
         _open_target(_download_torrent_file(item))
         return ".torrent"
     raise RuntimeError("release has neither a magnet link nor a .torrent URL")
+
+
+def history_entry(ep, item: dict, **extra) -> dict:
+    """A release as kept in a show's history: links too, so it can be added, re-opened or viewed later."""
+    return {"ep": ep, "title": item["title"], "site": item.get("site"), "at": time.time(),
+            "magnet": item.get("magnet") or "", "torrent_url": item.get("torrent_url") or "",
+            "page": item.get("page") or "", **extra}
+
+
+def release_links(h: dict) -> dict:
+    """Magnet / .torrent link / page for a history entry, looked up again on its site if it predates kept links."""
+    item = {"title": h["title"], "site": h.get("site"),
+            "magnet": h.get("magnet") if re.match(r"magnet:", h.get("magnet") or "") else "",
+            "torrent_url": h.get("torrent_url") if re.match(r"https?://", h.get("torrent_url") or "", re.I) else "",
+            "page": h.get("page") if re.match(r"https?://", h.get("page") or "", re.I) else ""}
+    if item["magnet"] or item["torrent_url"]:
+        return item
+    for site in [x for x in STORE.data["sites"] if x.get("enabled", True)]:
+        if h.get("site") and site.get("name") != h["site"]:
+            continue
+        try:
+            hit = next((x for x in search_site(site, h["title"]) if x["title"] == h["title"]), None)
+        except Exception as e:
+            log.warning(f"Looking up {h['title']}: {e}")
+            hit = None
+        if hit:
+            with STORE.lock:  # keep them for next time
+                for k in ("magnet", "torrent_url", "page"):
+                    if hit.get(k):
+                        h[k] = hit[k]
+            return hit
+    raise ApiError(f"Couldn't find this release on {h.get('site') or 'the torrent sites'} any more")
+
+
+def release_search_url(title: str, site_name: str | None) -> str:
+    """The torrent site's search for this exact release name (for entries without a saved page)."""
+    sites = [x for x in STORE.data["sites"] if x.get("enabled", True)]
+    site = next((x for x in sites if x.get("name") == site_name), None) or (sites[0] if sites else None)
+    if not site:
+        raise ApiError("No torrent sites are set up")
+    base = site["url"].strip()
+    if site.get("type", "nyaa") == "nyaa":
+        q = urllib.parse.urlencode({"q": title, "c": site.get("category") or "0_0", "f": "0"})
+        return f"{base.rstrip('/')}/?{q}"
+    raise ApiError(f"{site.get('name') or 'This site'} has no page to open for a release")
+
+
+def reopen_in_client(h: dict) -> str:
+    """Open a release that was already sent in the torrent app again: the app comes up on it (and says it's
+    already in its list). Uses the saved .torrent file if it's still there."""
+    path = TORRENT_DIR / (_safe_filename(h["title"]) + ".torrent")
+    if DRY_RUN:
+        return "dry run — not opened"
+    if path.is_file():
+        _open_target(str(path))
+        return ".torrent"
+    item = release_links(h)
+    if item.get("magnet") and (STORE.settings.get("download_method") == "magnet" or not item.get("torrent_url")):
+        _open_target(item["magnet"])
+        return "magnet"
+    _open_target(_download_torrent_file(item))
+    return ".torrent"
 
 
 KNOWN_CLIENTS = {  # name -> relative paths under Program Files / LocalAppData\Programs
@@ -1734,9 +1802,8 @@ class Watcher(threading.Thread):
                 show["last_episode"] = fmt_ep(max(ep, float(show.get("last_episode") or 0)))
                 if how != "tracked":
                     show["last_download_at"] = time.time()
-                show.setdefault("history", []).insert(0, {"ep": fmt_ep(ep), "title": item["title"],
-                                                          "site": item.get("site"), "at": time.time(),
-                                                          **({"tracked": True} if how == "tracked" else {})})
+                show.setdefault("history", []).insert(0, history_entry(
+                    fmt_ep(ep), item, **({"tracked": True} if how == "tracked" else {})))
                 del show["history"][50:]
                 STORE.save()
             epl = fmt_ep(ep) if not float(show.get("watch_offset") or 0) else \
@@ -2353,7 +2420,7 @@ def anilist_status() -> dict:
 
 def anilist_import_candidates() -> list:
     user = STORE.data.get("anilist_user") or {}
-    data = anilist_user_query("""query($u:Int){MediaListCollection(userId:$u,type:ANIME,status_in:[CURRENT,PLANNING,PAUSED,REPEATING]){
+    data = anilist_user_query("""query($u:Int){MediaListCollection(userId:$u,type:ANIME){
         lists{entries{progress status media{id title{romaji english} coverImage{medium} episodes status format season seasonYear}}}}}""",
                               {"u": user.get("id")})
     have = {int(s["anilist_id"]) for s in STORE.shows() if s.get("anilist_id")}
@@ -2361,23 +2428,23 @@ def anilist_import_candidates() -> list:
     for lst in (data.get("MediaListCollection") or {}).get("lists") or []:
         for e in lst.get("entries") or []:
             m = e.get("media") or {}
-            if not m.get("id") or m["id"] in have:
+            if not m.get("id"):
                 continue
             t = m.get("title") or {}
-            out.append({"id": m["id"], "title": t.get("english") or t.get("romaji") or "?", "romaji": t.get("romaji"),
+            out.append({"id": m["id"], "have": m["id"] in have, "title": t.get("english") or t.get("romaji") or "?", "romaji": t.get("romaji"),
                         "cover": (m.get("coverImage") or {}).get("medium"), "episodes": m.get("episodes"),
                         "media_status": m.get("status"), "format": m.get("format"),
                         "season": " ".join(str(x).title() for x in (m.get("season"), m.get("seasonYear")) if x),
                         "status": e.get("status"), "progress": e.get("progress") or 0})
-    order = {"CURRENT": 0, "REPEATING": 1, "PAUSED": 2, "PLANNING": 3}
+    order = {"CURRENT": 0, "REPEATING": 1, "PAUSED": 2, "PLANNING": 3, "COMPLETED": 4, "DROPPED": 5}
     out.sort(key=lambda x: (order.get(x["status"], 9), x["title"].lower()))
     return out
 
 
-def anilist_import(ids: list) -> list:
-    """Add shows from the AniList list. They're added list-only (no torrent downloads; turn that on per show),
-    with episodes already out counted as had, so nothing old gets downloaded later either."""
-    entries = {e["id"]: e for e in anilist_import_candidates()}
+def anilist_import(ids: list, download: bool = False) -> list:
+    """Add shows from the AniList list, list only or with torrent downloads on. Episodes already out are counted
+    as had either way, so only new episodes are ever downloaded."""
+    entries = {e["id"]: e for e in anilist_import_candidates() if not e["have"]}
     added = []
     for i in ids:
         e = entries.get(int(i))
@@ -2386,7 +2453,7 @@ def anilist_import(ids: list) -> list:
         meta = anilist_meta(anilist_id=int(i))
         if not meta:
             continue
-        show = new_show(meta, search_title=meta.get("title", ""), group="", last_episode=0, download=False)
+        show = new_show(meta, search_title=meta.get("title", ""), group="", last_episode=0, download=bool(download))
         show["last_episode"] = fmt_ep(aired_count(show))
         show["watched"] = list(range(1, int(e["progress"]) + 1))
         show["al_progress"], show["al_status"] = int(e["progress"]), e["status"]
@@ -2396,7 +2463,8 @@ def anilist_import(ids: list) -> list:
         added.append(show["title"])
         threading.Thread(target=lambda sh=show: (ensure_poster(sh), ensure_banner(sh)), daemon=True).start()
     if added:
-        activity(f"Added {len(added)} shows from your AniList list (list only): " + ", ".join(added))
+        activity(f"Added {len(added)} show{'' if len(added) == 1 else 's'} from your AniList list"
+                 f" ({'downloading new episodes' if download else 'list only'}): " + ", ".join(added))
     return added
 
 
@@ -2527,8 +2595,51 @@ class Api(BaseHTTPRequestHandler):
             tmp = {"search_title": b.get("search_title", ""), "group": b.get("group", ""), "last_episode": 0,
                    "alt_titles": titles}
             found, errors = find_releases(tmp, min_episode=-1)
-            return {"releases": [{"ep": fmt_ep(ep), "title": it["title"], "site": it["site"]} for ep, it in found[-30:]],
-                    "errors": errors}
+            out = []
+            for ep, it in found[-30:]:
+                key = secrets.token_urlsafe(8)  # so a result can be sent with /api/grab_ep
+                SUGGEST_CACHE[key] = {**it, "_ep": ep}
+                out.append({"ep": fmt_ep(ep), "title": it["title"], "site": it["site"], "key": key,
+                            "page": bool(it.get("page"))})
+            while len(SUGGEST_CACHE) > 600:
+                SUGGEST_CACHE.pop(next(iter(SUGGEST_CACHE)))
+            return {"releases": out, "errors": errors}
+
+        if path == "/api/release_page":  # a torrent search result / season pack on the torrent site
+            item = SUGGEST_CACHE.get(b.get("key") or "")
+            if not item:
+                raise ApiError("That search result has expired. Search for torrents again.")
+            page = item.get("page") if re.match(r"https?://", item.get("page") or "", re.I) else ""
+            os.startfile(page or release_search_url(item["title"], item.get("site")))
+            return {"ok": True}
+
+        if path == "/api/grab_ep":  # send one episode from torrent search results to the torrent app
+            item = SUGGEST_CACHE.get(b.get("key") or "")
+            if not item or "_ep" not in item:
+                raise ApiError("That search result has expired. Search for torrents again.")
+            show = STORE.get_show(str(b.get("show_id") or ""))
+            if not show:
+                raise ApiError("show not found")
+            if not wants_download(show):
+                raise ApiError("Turn on Download torrents for this show first")
+            try:
+                how = hand_off(item, show)
+            except Exception as e:
+                raise ApiError(f"Couldn't open the torrent: {e}")
+            with STORE.lock:
+                hist = show.setdefault("history", [])
+                h = next((x for x in hist if x.get("title") == item["title"]), None)
+                if h:  # was only found before (list only): now added
+                    h.pop("tracked", None)
+                    h.update({k: item.get(k) or h.get(k) or "" for k in ("magnet", "torrent_url", "page")})
+                    h["added_at"] = time.time()
+                else:
+                    hist.insert(0, history_entry(fmt_ep(item["_ep"]), item))
+                    del hist[50:]
+                show["last_download_at"] = time.time()
+                STORE.save()
+            activity(f"{show.get('title')}: sent {item['title']} to torrent app ({how})", show_id=show["id"])
+            return {"ok": True, "how": how, "history": show.get("history") or []}
 
         if path == "/api/suggest_groups":
             titles = [t.strip() for t in (b.get("titles") or []) if isinstance(t, str) and t.strip()]
@@ -2539,7 +2650,7 @@ class Api(BaseHTTPRequestHandler):
         if path == "/api/grab_pack":
             item = SUGGEST_CACHE.get(b.get("key") or "")
             if not item:
-                raise ApiError("That search result has expired. Run Test search again.")
+                raise ApiError("That search result has expired. Search for torrents again.")
             if STORE.settings.get("download_method", "torrent") == "none":
                 raise ApiError("Downloads are turned off in Settings › Open torrents with")
             show = next((x for x in STORE.shows() if x["id"] == b.get("show_id")), None)
@@ -2551,9 +2662,8 @@ class Api(BaseHTTPRequestHandler):
                 lo, hi = item.get("_range") or (1, show.get("total_episodes"))
                 with STORE.lock:
                     show["last_download_at"] = time.time()
-                    show.setdefault("history", []).insert(0, {
-                        "ep": None, "pack": True, "season": item.get("_season") or 1, "first": lo, "last": hi,
-                        "title": item["title"], "site": item.get("site"), "at": time.time()})
+                    show.setdefault("history", []).insert(0, history_entry(
+                        None, item, pack=True, season=item.get("_season") or 1, first=lo, last=hi))
                     del show["history"][50:]
                     # don't fetch those episodes again one by one
                     if hi:
@@ -2738,7 +2848,7 @@ class Api(BaseHTTPRequestHandler):
                 except AniListAuthError as e:
                     raise ApiError(str(e))
             if op == "import":
-                added = anilist_import(b.get("ids") or [])
+                added = anilist_import(b.get("ids") or [], download=b.get("download") is True)
                 return {"added": added}
             raise ApiError("unknown AniList action")
 
@@ -2864,6 +2974,45 @@ class Api(BaseHTTPRequestHandler):
             auto_watch_offset(show)
             threading.Thread(target=lambda: (ensure_poster(show), ensure_banner(show)), daemon=True).start()
             return show
+        if action in ("open_torrent", "release_page"):
+            title = str(b.get("title") or "")
+            h = next((x for x in show.get("history") or [] if x.get("title") == title), None)
+            if not h:
+                raise ApiError("That release isn't in this show's list any more")
+            if action == "release_page":  # the release on the torrent site, in the browser
+                page = h.get("page") if re.match(r"https?://", h.get("page") or "", re.I) else ""
+                os.startfile(page or release_search_url(title, h.get("site")))
+                return {"ok": True}
+            if h.get("tracked"):
+                raise ApiError("This release hasn't been added to your torrent app")
+            try:
+                how = reopen_in_client(h)
+            except ApiError:
+                raise
+            except Exception as e:
+                raise ApiError(f"Couldn't open the torrent: {e}")
+            with STORE.lock:
+                STORE.save()
+            return {"ok": True, "how": how}
+        if action == "add_torrent":  # send a release that was only found (list only at the time) to the torrent app
+            if not wants_download(show):
+                raise ApiError("Turn on Download torrents for this show first")
+            title = str(b.get("title") or "")
+            h = next((x for x in show.get("history") or [] if x.get("tracked") and x.get("title") == title), None)
+            if not h:
+                raise ApiError("That release isn't in this show's list any more")
+            item = release_links(h)
+            try:
+                how = hand_off(item, show)
+            except Exception as e:
+                raise ApiError(f"Couldn't open the torrent: {e}")
+            with STORE.lock:
+                h.pop("tracked", None)
+                h["added_at"] = time.time()
+                show["last_download_at"] = time.time()
+                STORE.save()
+            activity(f"{show.get('title')}: sent {title} to torrent app ({how})", show_id=show["id"])
+            return {"ok": True, "how": how, "history": show.get("history") or []}
         if action == "watched":
             on = b.get("on", True) is not False
             if b.get("all"):
@@ -3316,6 +3465,60 @@ def install_watch_hooks() -> None:
     ec.EdgeChrome.on_source_changed = on_src
 
 
+def hang_watchdog() -> None:
+    """If an app window stops responding (Windows' "Not responding"), write what every thread is doing to the
+    log once, so a hang can be traced afterwards. Checks with a harmless WM_NULL message every few seconds."""
+    import traceback
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    pid = os.getpid()
+    enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def our_windows() -> list:
+        found = []
+
+        def cb(hwnd, _):
+            p = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
+            if p.value == pid and user32.IsWindowVisible(hwnd):
+                found.append(hwnd)
+            return True
+        user32.EnumWindows(enum_proc(cb), 0)
+        return found
+
+    def title(hwnd) -> str:
+        buf = ctypes.create_unicode_buffer(200)
+        user32.InternalGetWindowText(hwnd, buf, 200)  # GetWindowText would wait on the hung window itself
+        return buf.value
+
+    reported, since = False, None
+    while True:
+        time.sleep(4)
+        try:
+            hung = []
+            for hwnd in our_windows():
+                res = wintypes.DWORD()
+                ok = user32.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x0002 | 0x0001, 3000, ctypes.byref(res))  # WM_NULL
+                if not ok:
+                    hung.append(title(hwnd) or hex(hwnd))
+            if not hung:
+                if reported:
+                    log.warning("App windows are responding again")
+                reported, since = False, None
+                continue
+            since = since or time.time()
+            if reported or time.time() - since < 6:
+                continue
+            reported = True
+            names = {t.ident: t.name for t in threading.enumerate()}
+            dump = []
+            for ident, frame in sys._current_frames().items():
+                dump.append(f"--- thread {names.get(ident, ident)} ---\n" + "".join(traceback.format_stack(frame)[-14:]))
+            log.error(f"App window not responding ({', '.join(hung)}). What each thread is doing:\n" + "\n".join(dump))
+        except Exception as e:
+            log.debug(f"hang watchdog: {e}")
+
+
 def overlay_js() -> str:
     return (RES_DIR / "watch_overlay.js").read_text(encoding="utf-8")
 
@@ -3691,6 +3894,7 @@ def main() -> int:
     WATCHER.notifier = lambda title, msg: tray.notify(msg, title)
     tray.run_detached()
 
+    threading.Thread(target=hang_watchdog, name="hang-watchdog", daemon=True).start()
     webview.start(private_mode=False, storage_path=str(DATA_DIR / "webview"))
     # window closed for real (quit or close_to_tray disabled)
     try:

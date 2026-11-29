@@ -9,8 +9,8 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 - **Official streaming services.** Switch on any of the 36 streaming services AniList knows (Crunchyroll, Netflix, HIDIVE, Prime Video and more) in **Settings → Streaming services**. Shows get a button for each service AniList lists them on, and episodes with their own link get it in their play menu. Sign in once in the watch window; Settings shows whether you're signed in.
 - **Netflix quality.** In the watch window, **Quality** shows your profile's data usage (Auto, Low, Medium, High) and changes it there and then. The episode reloads at the same moment behind a black panel, so the new quality takes effect without closing the window. **Show stream stats** opens Netflix's resolution and bitrate overlay.
 - **New play menu.** Click an episode for **Play from PC** (when it's downloaded), **Play from AniStream**, your streaming services (straight to it if there's only one, otherwise a **Play from…** list), and **Show in folder**. Services show their own logo.
-- **Finding releases.** When **Test search** finds nothing from your release groups, **Other groups & season packs…** lists the groups that do release the show (**Use this group** sets it up) and season packs (**Download pack**). That's common for Netflix shows and finished series. A downloaded pack is recorded in the show's Downloads and moves its current episode on.
-- **Better library matching.** Files like `[Group] Show - S01E01v2 [1080p].mkv` and season pack folders are matched to the right season, and episode files found on your PC now appear in the show's Downloads list with a Play button.
+- **Finding releases.** When **Search for Torrents** finds nothing from your release groups, **Other groups & season packs…** lists the groups that do release the show (**Use this group** sets it up) and season packs (**Download pack**). That's common for Netflix shows and finished series. A downloaded pack is recorded in the show's Downloads and moves its current episode on.
+- **Better library matching.** Files like `[Group] Show - S01E01v2 [1080p].mkv` and season pack folders are matched to the right season, and episode files found on your PC now appear in the show's torrent list with a Play button.
 - **Fixes.** The log file is written line by line so it can be read while the app runs, the watch window's browser cache is cleared when it closes, and the exe carries its name and version in its file properties.
 
 ## Features
@@ -23,7 +23,7 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 - **Watch window.** It opens an episode in a built-in player window with ad and pop-up blocking, real fullscreen, and next/previous episode controls.
 - **Official streaming services.** Switch on any of AniList's streaming services (Crunchyroll, Netflix, and so on). Shows get a button for each one that AniList lists them on, and episodes with their own link (mostly Crunchyroll) get it in their play menu. You sign in once in the watch window; the app never sees your password. On Netflix, **Quality** sets your profile's data usage and reloads the episode at the same moment, and shows stream stats.
 - **Play menu.** Each episode plays from your PC, from the watch site, or from a streaming service, from one menu.
-- **Finding releases.** If your release groups don't put out a show, **Test search** suggests the groups that do, and season packs.
+- **Finding releases.** If your release groups don't put out a show, **Search for Torrents** suggests the groups that do, and season packs.
 - **Watched episodes.** Mark episodes watched from their menu, one at a time, up to an episode, or the whole show. Cases show how far you are, and **Hide watched** takes finished shows you've watched all of off the home page.
 - **AniList account.** Optionally connect your AniList account: what you watch here updates your AniList progress, episodes you watched elsewhere get marked watched here, and you can add shows from your AniList list.
 - **Recommendations.** It shows the top-rated shows by season and genre that you aren't tracking yet.
@@ -87,7 +87,7 @@ Click **Connect AniList** in **Settings › AniList account**, sign in to AniLis
 
 AniList keeps one number per show, your progress. The app sends "watched up to episode N" (the last episode with every one before it watched), and marks a show **Completed** once you've watched every episode of a finished show. Every 30 minutes it also checks AniList: if your progress there is ahead (you watched on another device), those episodes are marked watched here. It only adds marks from AniList, never removes them.
 
-**Add shows from my AniList list…** lists the shows you're Watching, Planning, Paused or Rewatching on AniList that aren't in the app. They're added as list only (no torrent downloads; switch that on per show), with your AniList progress as watched.
+Once AniList is connected, **＋ Add anime** becomes a menu: **Add from link** (paste an AniList or MyAnimeList link, as before) or **Add from AniList**, which lists everything on your AniList list, with shows already in the app marked **In your list**. Add shows one at a time with **＋ Add**, or all at once with **Add all**; the app then asks whether to **Download torrents** for new episodes or add them **List only**. Episodes already out are never downloaded, and your AniList progress comes in as watched. (**Add shows from my AniList list…** in Settings opens the same list.)
 
 ### Playing an episode
 
@@ -106,14 +106,17 @@ Sign in once from **Settings → Streaming services** or in the watch window. Wh
 
 ### Per-show options
 
-Click a show and open **About & tracking** to change these for that show only:
+Next to a show's tabs, **Download torrents** switches torrent downloads on or off for that show; **Remove show** (under the Play button) stops tracking it. With downloads off (list only), the show just has its episode list; the **About & tracking** tab only appears when downloads are on.
 
-- the search title as it appears in release names, with **Test search** to check it. If nothing turns up, **Other groups & season packs…** lists the groups that release the show and any season packs.
+**About & tracking** changes these for that show only:
+
+- the search title as it appears in release names, with **Search for Torrents** to check it. Each episode it finds has **+ Add** to send it to your torrent app (handy for episodes that are already out) and **Nyaa ↗** to open its page; season packs have **View**. If nothing turns up, **Other groups & season packs…** lists the groups that release the show and any season packs.
 - the release group, or **Any**
 - the current episode and the AniList or MyAnimeList link
 - the watch episode offset for releases that count across seasons
-- **Download torrents for this show** (on/off)
 - **Pause tracking**
+
+Below them, **Available torrents** lists the releases found for the show. Each is marked **Not added** (seen on the torrent site but not sent to your torrent app), **Added** (sent, but not in your library folders yet) or **Downloaded** (the file is on your PC), with **Play** and **Go to file** for downloaded episodes, **+ Add** to send a release that wasn't added (for example one found while the show was list only) to your torrent app, **Torrent app** to bring an added release up in your torrent app again, and **Nyaa ↗** to open the release's page on the torrent site.
 
 ## Data
 
