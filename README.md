@@ -106,14 +106,15 @@ Sign in once from **Settings → Streaming services** or in the watch window. Wh
 
 ### Per-show options
 
-Next to a show's tabs, **Download torrents** switches torrent downloads on or off for that show; **Remove show** (under the Play button) stops tracking it. With downloads off (list only), the show just has its episode list; the **About & tracking** tab only appears when downloads are on.
+A show's header has its title and facts, a **Links** row (AniList, MyAnimeList) and a **Watch on** row (your streaming services and your watch link site). On the right are the Play button, your progress and **Mark all watched**. Below it are three tabs, with **Download torrents** (on or off for that show) and **Episode names** next to them:
 
-**About & tracking** changes these for that show only:
+- **Episodes**: the episode list.
+- **About**: an info panel (format, status, score, air dates, season, studio, which links to the studio's AniList page), the genres and the full synopsis. On the side, **Matching** holds the AniList or MyAnimeList link and **Episodes before this season** (for releases that keep counting across seasons; set automatically), and **Remove show…**, which asks before removing anything.
+- **Tracking** (only while Download torrents is on) changes these for that show only:
 
 - the search title as it appears in release names, with **Search for Torrents** to check it. Each episode it finds has **+ Add** to send it to your torrent app (handy for episodes that are already out) and **Nyaa ↗** to open its page; season packs have **View**. If nothing turns up, **Other groups & season packs…** lists the groups that release the show and any season packs.
 - the release group, or **Any**
-- the current episode and the AniList or MyAnimeList link
-- the watch episode offset for releases that count across seasons
+- the current episode
 - **Pause tracking**
 
 Below them, **Available torrents** lists the releases found for the show. Each is marked **Not added** (seen on the torrent site but not sent to your torrent app), **Added** (sent, but not in your library folders yet) or **Downloaded** (the file is on your PC), with **Play** and **Go to file** for downloaded episodes, **+ Add** to send a release that wasn't added (for example one found while the show was list only) to your torrent app, **Torrent app** to bring an added release up in your torrent app again, and **Nyaa ↗** to open the release's page on the torrent site.
