@@ -109,8 +109,8 @@ Sign in once from **Settings → Streaming services** or in the watch window. Wh
 A show's header has its title and facts, a **Links** row (AniList, MyAnimeList) and a **Watch on** row (your streaming services and your watch link site). On the right are the Play button, your progress and **Mark all watched**. Below it are three tabs, with **Download torrents** (on or off for that show) and **Episode names** next to them:
 
 - **Episodes**: the episode list.
-- **About**: an info panel (format, status, score, air dates, season, studio, which links to the studio's AniList page), the genres and the full synopsis. On the side, **Matching** holds the AniList or MyAnimeList link and **Episodes before this season** (for releases that keep counting across seasons; set automatically), and **Remove show…**, which asks before removing anything.
-- **Tracking** (only while Download torrents is on) changes these for that show only:
+- **About**: an info panel (format, status, score, air dates, season, studio, which links to the studio's AniList page), the genres and the full synopsis. On the side, **Matching** holds the AniList or MyAnimeList link and **Episodes before this season** (for releases that keep counting across seasons; set automatically).
+- **Tracking** (only while Download torrents is on) changes these for that show only (and on every tab, **Remove show…** in the bottom-right corner asks before removing anything):
 
 - the search title as it appears in release names, with **Search for Torrents** to check it. Each episode it finds has **+ Add** to send it to your torrent app (handy for episodes that are already out) and **Nyaa ↗** to open its page; season packs have **View**. If nothing turns up, **Other groups & season packs…** lists the groups that release the show and any season packs.
 - the release group, or **Any**

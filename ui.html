@@ -232,6 +232,7 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .aside .offrow{display:flex;align-items:center;gap:10px}
 .aside .offrow input{width:76px}
 .aside .offrow span{font-size:12px;color:var(--fg2)}
+.mfoot{position:relative;display:flex;justify-content:flex-end;padding:4px 30px 22px}
 .btn.dangerline{background:#fff;border:1px solid #d9a99b;color:#a33b22;font-weight:600;align-self:flex-start}
 .btn.dangerline:hover,.btn.dangerline:focus-visible{border-color:#a33b22}
 .trk .form{grid-template-columns:2fr 1.2fr 1fr}
@@ -1403,7 +1404,7 @@ function openShow(id){
   const alts = [...new Set([s.search_title, s.title, s.title_english, ...(s.alt_titles||[])].filter(Boolean))];
   const ep = playTarget(s), art = s.banner || s.poster || "";
   const offEx = o => { const n = Math.max(1, +s.last_episode || 1), k = n - (+o || 0);
-    return +o ? `Release ep ${n} = this season's ep ${k > 0 ? k : "?"}` : "Numbers already match" };
+    return +o ? `Release ep ${n} is this season's ep ${k > 0 ? k : "?"}` : "Release numbers match this season's" };
   $("#modal").setAttribute("aria-label", (s.title_english || s.title) + " details");
   $("#modal").innerHTML = `
   ${art ? `<div class="mback" style="background-image:url('${esc(art)}')"></div><div class="mfade"></div>` : ""}
@@ -1445,12 +1446,10 @@ function openShow(id){
       <aside class="aside">
         <p class="sect">Matching</p>
         <label class="f">AniList or MyAnimeList link<input id="e_mal" placeholder="https://anilist.co/anime/…" value="${esc(s.anilist_id ? "https://anilist.co/anime/"+s.anilist_id : (s.mal_url||""))}"></label>
-        <label class="f">Episodes before this season
-          <span class="offrow"><input id="e_off" type="number" step="1" min="0" value="${s.watch_offset||0}"><span id="e_offx">${esc(offEx(s.watch_offset))}</span></span>
-          <span class="hint" style="margin:0">For releases that keep counting from earlier seasons, e.g. 48 if “episode 57” is this season's episode 9. Set automatically; 0 means the numbers already match.</span></label>
+        <label class="f" title="For releases that keep counting from earlier seasons: 48 if “episode 57” is this season's episode 9. The app sets it for you.">Episodes before this season
+          <span class="offrow"><input id="e_off" type="number" step="1" min="0" value="${s.watch_offset||0}"><span id="e_offx">${esc(offEx(s.watch_offset))}</span></span></label>
         <button class="btn red" id="e_save_a" style="align-self:flex-start">Save</button>
         <div class="err" id="e_err_a" style="margin:0"></div>
-        <button type="button" class="btn dangerline" id="e_del">Remove show…</button>
       </aside>
     </div>
   </div>
@@ -1468,7 +1467,8 @@ function openShow(id){
     <div class="err" id="e_err"></div>
     <div class="preview" id="e_prev"></div>
     <div class="hist"><h3>Available torrents</h3><div id="e_hist">${downloadsHtml(s)}</div></div>
-  </div>`;
+  </div>
+  <div class="mfoot"><button type="button" class="btn dangerline" id="e_del">Remove show…</button></div>`;
   $("#ov").classList.add("open"); $("#ov").scrollTop = 0;
   renderAlso(s); refreshShowLinks(s);
   const panels = {eps: ["#t_eps", "#epPanel"], about: ["#t_about", "#aboutPanel"], trk: ["#t_trk", "#trkPanel"]};
