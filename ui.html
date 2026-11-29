@@ -168,6 +168,7 @@ main{padding-bottom:60px}
 .syn{color:var(--fg2);font-size:13.5px;max-height:110px;overflow:auto;margin-bottom:14px;white-space:pre-line}
 .form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
 .form .full{grid-column:1/-1}
+.form .formfoot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .form.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
 .drawer .form label.f{justify-content:flex-end}  /* labels that wrap to two lines don't push their box out of line */
@@ -477,7 +478,7 @@ function downloadsHtml(s){
     + `<button class="mini" data-lreveal="${ep}" aria-label="Show episode ${ep}'s file in its folder" title="Show the file in its folder">${FOLDER}&nbsp;Go to file</button>`;
   const pcPill = `<span class="pc" title="The file is in your library folders">Downloaded</span>`;
   // not on the PC yet: sent to the torrent app, or only seen on the torrent site
-  const siteBtn = h => `<button class="mini" data-tpage="${esc(h.title)}" title="Open this release's page on ${esc(h.site || "the torrent site")}">${esc(h.site || "Site")}${EXT13}</button>`;
+  const siteBtn = h => !canView(h.site, h.page) ? "" : `<button class="mini" data-tpage="${esc(h.title)}" title="Open this release's page on ${esc(h.site || "the torrent site")}">${esc(h.site || "Site")}${EXT13}</button>`;
   const appBtn = h => h.tracked ? "" : `<button class="mini" data-topen="${esc(h.title)}" title="Open this torrent in your torrent app (it comes up on it and says it's already added)">${MAGNET16}&nbsp;Torrent app</button>`;
   const sentPill = h => h.tracked ? `<span class="tst" title="Found on ${esc(h.site || "the torrent site")}, not sent to your torrent app">Not added</span>`
                                   : `<span class="tst added" title="Sent to your torrent app; not in your library folders yet">Added</span>`;
@@ -497,6 +498,7 @@ function downloadsHtml(s){
     .map(ep => `<div class="hrow"><b>ep ${ep}</b><span class="tt" title="${esc(lf[String(ep)].name)}">${esc(lf[String(ep)].name)}</span>${pcPill}<span>${ago(lf[String(ep)].at)}</span>${playBtn(ep)}</div>`);
   return extra.concat(rows).join("") || '<div class="hint">None yet.</div>';
 }
+function canView(site, page){ return !!page || (S.sites || []).some(x => x.name === site && (x.type || "nyaa") === "nyaa") }
 function bindHist(s){ const box = $("#e_hist"), id = s.id; if(!box) return;
   box.querySelectorAll("[data-lplay]").forEach(b => b.onclick = () => playFile(id, +b.dataset.lplay));
   box.querySelectorAll("[data-lreveal]").forEach(b => b.onclick = () => api("/api/reveal", {id, ep: +b.dataset.lreveal}).catch(er => toast(er.message)));
@@ -1227,7 +1229,7 @@ function previewHtml(r, show){
   const act = x => !show || !torrentsOn(show) ? ""
     : sent.has(x.title) ? `<span class="tst added">Added</span>`
     : `<button type="button" class="mini" data-pvadd="${esc(x.key)}" aria-label="Send episode ${esc(x.ep)} to your torrent app">+&nbsp;Add</button>`;
-  const page = x => `<button type="button" class="mini" data-pvpage="${esc(x.key)}" title="Open this release's page on ${esc(x.site || "the torrent site")}">${esc(x.site || "Site")}${EXT13}</button>`;
+  const page = x => !canView(x.site, x.page) ? "" : `<button type="button" class="mini" data-pvpage="${esc(x.key)}" title="Open this release's page on ${esc(x.site || "the torrent site")}">${esc(x.site || "Site")}${EXT13}</button>`;
   return r.releases.slice().reverse().map(x => `<div class="pvrow"><b>ep ${x.ep}</b><span class="tt">${esc(x.title)}</span>${page(x)}${act(x)}</div>`).join("");
 }
 // ctx: {titleEl, groupEl, titles (other names for the show), showId}
@@ -1237,7 +1239,7 @@ async function runPreview(btn, box, ctx){
   btn.disabled = true; box.classList.remove("tall"); box.classList.add("on"); box.innerHTML = `<div class="msg">Searching…</div>`;
   let r = null;
   const show = ctx.showId ? S.shows.find(x => x.id === ctx.showId) : null;
-  const bar = n => `<div class="pvbar"><span>Test search · ${esc(group || "any group")}${n == null ? "" : ` · ${n} found`}</span><button type="button" data-pvclose aria-label="Hide search results">✕ Hide</button></div>`;
+  const bar = n => `<div class="pvbar"><span>Torrent search · ${esc(group || "any group")}${n == null ? "" : ` · ${n} found`}</span><button type="button" data-pvclose aria-label="Hide search results">✕ Hide</button></div>`;
   try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = bar(r.releases.length) + previewHtml(r, show) }
   catch(e){ box.innerHTML = bar() + `<div class="msg">${esc(e.message)}</div>` }
   box.querySelectorAll("[data-pvpage]").forEach(b => b.onclick = () => api("/api/release_page", {key: b.dataset.pvpage}).catch(er => toast(er.message)));
@@ -1279,7 +1281,7 @@ async function suggestGroups(box, ctx, titles){
       <span class="hint">${r.groups.length ? "Or grab" : "Nobody releases this show as single episodes (common for Netflix and finished shows). Grab"} a whole season in one torrent instead.</span>
       ${r.packs.map(p => `<div class="srow"><div class="st"><b>${esc(p.group || "No group tag")}${p.res_ok ? "" : `<span class="pill">Not ${esc(S.settings.resolution || "")}</span>`}</b>
         <span title="${esc(p.title)}">${[p.size, p.seeders != null ? p.seeders + " seeders" : "", when(p.published)].filter(Boolean).map(esc).join(" · ")} · ${esc(p.title)}</span></div>
-        <button type="button" class="btn" data-pvpage="${esc(p.key)}" title="Open this pack's page on the torrent site">View${EXT13}</button>
+        ${canView(p.site, p.page) ? `<button type="button" class="btn" data-pvpage="${esc(p.key)}" title="Open this pack's page on ${esc(p.site || "the torrent site")}">View${EXT13}</button>` : ""}
         ${trackOnly() ? "" : `<button type="button" class="btn" data-pack="${esc(p.key)}">Download pack</button>`}</div>`).join("")}</div>`;
   }
   if(!h) h = `<div class="sug msg">No releases found for “${esc(titles[0])}”${se} under any group either.${r.other_seasons.length ? ` There are releases for season ${r.other_seasons.join(", ")}, so check the show's title.` : " Try another name for the show in the search title box."}</div>`;
@@ -1348,13 +1350,12 @@ function openShow(id){
       <label class="f">${trackOnly() ? "Latest episode out" : "Current episode (latest downloaded)"}<input id="e_ep" type="number" min="0" step="1" value="${s.last_episode||0}">${+s.watch_offset ? `<span class="hint">As numbered in release names — season episode ${epOf(s, s.last_episode)}</span>` : ""}</label>
       <label class="f full" style="grid-column:span 2">AniList or MyAnimeList link<input id="e_mal" placeholder="https://anilist.co/anime/… or https://myanimelist.net/anime/…" value="${esc(s.anilist_id ? "https://anilist.co/anime/"+s.anilist_id : (s.mal_url||""))}"></label>
       <label class="f">Watch episode offset<input id="e_off" type="number" step="1" value="${s.watch_offset||0}"><span class="hint">Subtracted from the episode number for watch links (e.g. 48 if ep 57 is season 3 ep 9).</span></label>
-      <label class="chk full"><input type="checkbox" id="e_paused" ${s.paused?"checked":""}> Pause tracking (don't check for new episodes)</label>
+      <div class="full formfoot"><label class="chk"><input type="checkbox" id="e_paused" ${s.paused?"checked":""}> Pause tracking (don't check for new episodes)</label>
+        <button class="btn red" id="e_save">Save</button></div>
     </div>
     <div class="err" id="e_err"></div>
     <div class="bar">
-      <button class="btn red" id="e_save">Save</button>
-      <button class="btn" id="e_check">⟳ Check now</button>
-      <button class="btn" id="e_test">Test search</button>
+      <button class="btn" id="e_test">Search for Torrents</button>
     </div>
     <div class="preview" id="e_prev"></div>
     <div class="hist"><h3>Available torrents</h3><div id="e_hist">${downloadsHtml(s)}</div></div>
@@ -1387,7 +1388,6 @@ function openShow(id){
   if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
   bindHist(s);
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), {btn: $("#e_test"), titleEl: $("#e_title"), groupEl: $("#e_group"), titles: alts, showId: id});
-  $("#e_check").onclick = async () => { await api(`/api/shows/${id}/check`,{}); toast("Checking "+s.title+"…") };
   if($("#e_open")) $("#e_open").onclick = () => api("/api/open",{target:s.mal_url});
   if($("#e_al")) $("#e_al").onclick = () => api("/api/open",{target:"https://anilist.co/anime/"+s.anilist_id});
   $("#e_del").onclick = async () => { if(!confirm(`Stop tracking “${s.title}”?`)) return; await api(`/api/shows/${id}/delete`,{}); closeModal(); poll() };
@@ -1466,11 +1466,11 @@ function addStep2(m){
     <div class="form">
       <label class="f">Search title (as in release names)
         <input id="a_title" list="a_alts" value="${esc(m.title)}"><datalist id="a_alts">${alts.map(a=>`<option value="${esc(a)}">`).join("")}</datalist>
-        <span class="hint">Groups often shorten titles or drop “2nd Season”. Use Test search to check.</span></label>
+        <span class="hint">Groups often shorten titles or drop “2nd Season”. Use Search for Torrents to check.</span></label>
       <label class="f">Release group<select id="a_group">${groupOptions("")}</select></label>
       <label class="f">Already have up to episode<input id="a_ep" type="number" min="0" value="0"><span class="hint">0 grabs every episode that's out.</span></label>
     </div>
-    <div class="bar"><button class="btn red" id="a_add">Add…</button><button class="btn" id="a_test">Test search</button></div>
+    <div class="bar"><button class="btn red" id="a_add">Add…</button><button class="btn" id="a_test">Search for Torrents</button></div>
     <div class="preview" id="a_prev"></div>`;
   $("#a_test").onclick = () => runPreview($("#a_test"), $("#a_prev"), {btn: $("#a_test"), titleEl: $("#a_title"), groupEl: $("#a_group"), titles: alts});
   $("#a_add").onclick = async () => {

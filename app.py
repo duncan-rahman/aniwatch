@@ -512,9 +512,11 @@ def parse_rss(xml_bytes: bytes, site_name: str) -> list[dict]:
             torrent_url = link
         if not magnet and info_hash:
             magnet = build_magnet(info_hash, title)
-        guid = (item.findtext("guid") or "").strip()
-        if re.match(r"https?://", guid, re.I) and guid != torrent_url:
-            extra["page"] = guid
+        page_link = link if enc is not None and enc.get("url") else ""  # <link> is the page when there's an enclosure
+        for cand in ((item.findtext("guid") or "").strip(), (item.findtext("comments") or "").strip(), page_link):
+            if re.match(r"https?://", cand, re.I) and cand != torrent_url and not cand.lower().endswith(".torrent"):
+                extra["page"] = cand
+                break
         if title and (magnet or torrent_url):
             published = None
             try:
@@ -678,6 +680,7 @@ def suggest_releases(titles: list[str]) -> dict:
             rng = [int(x) for x in re.findall(r"\d+", rm.group(0))][:2] if rm else None
             SUGGEST_CACHE[key] = {**it, "_season": c["season"], "_range": rng}
             packs.append({"key": key, "group": c["group"], "title": it["title"], "size": it.get("size", ""),
+                          "site": it.get("site"), "page": bool(it.get("page")),
                           "seeders": it.get("seeders"), "published": it.get("published"), "res_ok": res_ok})
             continue
         # single episodes: only groups the downloader can actually follow
@@ -2595,23 +2598,24 @@ class Api(BaseHTTPRequestHandler):
             for ep, it in found[-30:]:
                 key = secrets.token_urlsafe(8)  # so a result can be sent with /api/grab_ep
                 SUGGEST_CACHE[key] = {**it, "_ep": ep}
-                out.append({"ep": fmt_ep(ep), "title": it["title"], "site": it["site"], "key": key})
+                out.append({"ep": fmt_ep(ep), "title": it["title"], "site": it["site"], "key": key,
+                            "page": bool(it.get("page"))})
             while len(SUGGEST_CACHE) > 600:
                 SUGGEST_CACHE.pop(next(iter(SUGGEST_CACHE)))
             return {"releases": out, "errors": errors}
 
-        if path == "/api/release_page":  # a Test search result / season pack on the torrent site
+        if path == "/api/release_page":  # a torrent search result / season pack on the torrent site
             item = SUGGEST_CACHE.get(b.get("key") or "")
             if not item:
-                raise ApiError("That search result has expired. Run Test search again.")
+                raise ApiError("That search result has expired. Search for torrents again.")
             page = item.get("page") if re.match(r"https?://", item.get("page") or "", re.I) else ""
             os.startfile(page or release_search_url(item["title"], item.get("site")))
             return {"ok": True}
 
-        if path == "/api/grab_ep":  # send one episode from Test search results to the torrent app
+        if path == "/api/grab_ep":  # send one episode from torrent search results to the torrent app
             item = SUGGEST_CACHE.get(b.get("key") or "")
             if not item or "_ep" not in item:
-                raise ApiError("That search result has expired. Run Test search again.")
+                raise ApiError("That search result has expired. Search for torrents again.")
             show = STORE.get_show(str(b.get("show_id") or ""))
             if not show:
                 raise ApiError("show not found")
@@ -2645,7 +2649,7 @@ class Api(BaseHTTPRequestHandler):
         if path == "/api/grab_pack":
             item = SUGGEST_CACHE.get(b.get("key") or "")
             if not item:
-                raise ApiError("That search result has expired. Run Test search again.")
+                raise ApiError("That search result has expired. Search for torrents again.")
             if STORE.settings.get("download_method", "torrent") == "none":
                 raise ApiError("Downloads are turned off in Settings › Open torrents with")
             show = next((x for x in STORE.shows() if x["id"] == b.get("show_id")), None)
