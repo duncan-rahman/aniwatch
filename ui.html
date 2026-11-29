@@ -197,6 +197,12 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview .srow .btn{padding:5px 12px;font-size:12.5px;flex:none}
 .preview .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--panel2);color:var(--mut);margin-left:6px;vertical-align:1px}
 .hist{margin-top:18px}
+.mside{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none;padding-bottom:6px}
+.mside .sw{font-size:13px}
+.linkbtn{background:none;border:0;padding:4px 2px;font:inherit;font-size:12.5px;color:var(--fg3);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.linkbtn:hover,.linkbtn:focus-visible{color:var(--red,#b04a2e)}
+.tst{font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;letter-spacing:.04em;text-transform:uppercase;line-height:16px;white-space:nowrap;border:1px solid var(--border);color:var(--fg3);background:var(--panel2)}
+.tst.added{color:#2f5d73;background:#e2edf2;border-color:#b6cfdb}
 .hist h3{font-size:14px;margin:0 0 6px;color:var(--fg2)}
 .hrow{font-size:12.5px;color:var(--fg3);padding:4px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
 .hrow b{color:var(--fg);min-width:64px}
@@ -463,18 +469,22 @@ function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on
 function downloadsHtml(s){
   const lf = s.local_files || {}, off = +s.watch_offset || 0, hist = s.history || [];
   const isLocal = ep => lf[String(+ep)] != null;
-  const playBtn = ep => `<button class="mini" data-lplay="${ep}" aria-label="Play episode ${ep} from your PC">${PLAY}&nbsp;Play</button>`;
-  const pcPill = `<span class="pc" title="The file is on your PC">On PC</span>`;
+  const playBtn = ep => `<button class="mini" data-lplay="${ep}" aria-label="Play episode ${ep} from your PC">${PLAY}&nbsp;Play</button>`
+    + `<button class="mini" data-lreveal="${ep}" aria-label="Show episode ${ep}'s file in its folder" title="Show the file in its folder">${FOLDER}&nbsp;Go to file</button>`;
+  const pcPill = `<span class="pc" title="The file is in your library folders">Downloaded</span>`;
+  // not on the PC yet: sent to the torrent app, or only seen on the torrent site
+  const sentPill = h => h.tracked ? `<span class="tst" title="Found on ${esc(h.site || "the torrent site")}, not sent to your torrent app">Not added</span>`
+                                  : `<span class="tst added" title="Sent to your torrent app; not in your library folders yet">Added</span>`;
   const covered = new Set();
   const rows = hist.map(h => {
     if(h.pack){
       const inPack = Object.keys(lf).filter(k => h.last && +k - off >= (h.first||1) && +k - off <= h.last);
       inPack.forEach(k => covered.add(+k));
-      return `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span>${inPack.length ? `<span class="pc" title="Episodes of this pack on your PC">${inPack.length} on PC</span>` : ""}<span>${ago(h.at)}</span></div>`;
+      return `<div class="hrow"><b>${h.season > 1 ? `S${h.season} ` : ""}pack${h.last ? ` ${h.first||1}–${h.last}` : ""}</b><span class="tt">${esc(h.title)}</span>${inPack.length ? `<span class="pc" title="Episodes of this pack in your library folders">${inPack.length} downloaded</span>` : sentPill(h)}<span>${ago(h.at)}</span></div>`;
     }
     covered.add(+h.ep);
     const here = isLocal(h.ep);
-    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : ""}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : s.can_watch ? `<button class="mini" data-hwatch="${h.ep}" aria-label="Watch episode ${h.ep}">${PLAY}&nbsp;Watch</button>` : ""}</div>`;
+    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : sentPill(h)}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : ""}</div>`;
   });
   const extra = Object.keys(lf).map(Number).filter(ep => !covered.has(ep)).sort((a, b) => b - a)
     .map(ep => `<div class="hrow"><b>ep ${ep}</b><span class="tt" title="${esc(lf[String(ep)].name)}">${esc(lf[String(ep)].name)}</span>${pcPill}<span>${ago(lf[String(ep)].at)}</span>${playBtn(ep)}</div>`);
@@ -521,6 +531,8 @@ function currentKey(){ const d=new Date(); return keyOf({season: SEASON_BY_MONTH
 function isNew(s){ return s.last_download_at && now() - s.last_download_at < DAY }
 function isAdded(s){ return !s.imported && s.added_at && now() - s.added_at < 14*DAY }
 function trackOnly(){ return S && S.settings.download_method === "none" }
+// torrent downloads on for this show: only then does the About & tracking tab (search, group, torrents) apply
+function torrentsOn(s){ return !trackOnly() && s.download !== false }
 
 /* ---------- controls ---------- */
 $("#sort").value = prefs.sort || "season";
@@ -1267,16 +1279,19 @@ function openShow(id){
         ${s.can_watch && S.settings.watch_show_template ? `<button type="button" class="svcbtn" id="e_showpage" title="Opens this show's page on ${esc(watchSiteName())} (your watch link site) in the watch window">${esc(watchSiteName())} series page${EXT13}</button>` : ""}</div>` : ""}
       <div class="alsoon" id="e_also" hidden></div>
       <div class="wprog" id="e_wprog" hidden></div></div>
-    ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
+    <div class="mside">
+      ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
+      ${trackOnly() ? "" : `<button type="button" class="sw" id="e_dl" role="switch" aria-checked="${s.download===false?"false":"true"}" title="When on, new episodes of this show are sent to your torrent app"><span class="knob"></span>Download torrents</button>`}
+      <button type="button" class="linkbtn" id="e_del">Remove show</button>
+    </div>
   </div>
   <div class="mtabs" role="tablist">
     <button type="button" role="tab" id="t_eps" aria-selected="true" aria-controls="epPanel">Episodes <span id="t_epsn"></span></button>
-    <button type="button" role="tab" id="t_about" aria-selected="false" aria-controls="aboutPanel">About &amp; tracking</button>
+    <button type="button" role="tab" id="t_about" aria-selected="false" aria-controls="aboutPanel"${torrentsOn(s) ? "" : " hidden"}>About &amp; tracking</button>
     <button type="button" class="sw" id="e_names" role="switch" aria-checked="${S.settings.show_episode_names?"true":"false"}"><span class="knob"></span>Show episode names &amp; stills <small>(may spoil)</small></button>
   </div>
   <div class="mbody" id="epPanel" role="tabpanel"><div class="epmsg">Loading episodes…</div></div>
   <div class="mbody" id="aboutPanel" role="tabpanel" hidden>
-    ${trackOnly() ? "" : `<button type="button" class="sw" id="e_dl" role="switch" aria-checked="${s.download===false?"false":"true"}" style="margin:0 0 12px"><span class="knob"></span>Download torrents for this show <small>${s.download===false?"(off — list only)":"(new episodes go to your torrent app)"}</small></button>`}
     <div class="facts">${s.studios?.length?`<span><b>Studio</b> ${esc(s.studios.join(", "))}</span>`:""}${s.genres?.length?`<span><b>Genres</b> ${esc(s.genres.join(", "))}</span>`:""}
       ${airedTs(s)?`<span><b>Last aired</b> ${esc(new Date(airedTs(s)*1000).toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"}))}${s.last_aired_ep!=null?" (ep "+esc(epOf(s, s.last_aired_ep))+")":""}</span>`:""}
       <span><b>Checked</b> <span id="chk">${ago(s.last_checked_at)}</span></span></div>
@@ -1297,11 +1312,9 @@ function openShow(id){
       <button class="btn red" id="e_save">Save</button>
       <button class="btn" id="e_check">⟳ Check now</button>
       <button class="btn" id="e_test">Test search</button>
-      <span class="spacer"></span>
-      <button class="btn danger" id="e_del">Remove</button>
     </div>
     <div class="preview" id="e_prev"></div>
-    <div class="hist"><h3>${trackOnly() ? "Episodes found" : "Downloads"}</h3>${downloadsHtml(s)}</div>
+    <div class="hist"><h3>Available torrents</h3><div id="e_hist">${downloadsHtml(s)}</div></div>
   </div>`;
   $("#ov").classList.add("open"); $("#ov").scrollTop = 0;
   renderAlso(s); refreshShowLinks(s);
@@ -1322,13 +1335,15 @@ function openShow(id){
   renderWProg(s);
   if($("#e_dl")) $("#e_dl").onclick = async () => {
     const b = $("#e_dl"), on = b.getAttribute("aria-checked") !== "true";
-    b.setAttribute("aria-checked", on); b.querySelector("small").textContent = on ? "(new episodes go to your torrent app)" : "(off — list only)";
-    try{ await api(`/api/shows/${id}/update`, {download: on}); toast(on ? "Torrent downloads on for this show" : "List only — torrents won't be downloaded for this show"); poll() }
-    catch(e){ b.setAttribute("aria-checked", !on); toast(e.message) }
+    const showTab = v => { $("#t_about").hidden = !v; if(!v && $("#t_about").getAttribute("aria-selected") === "true") tab("eps") };
+    b.setAttribute("aria-checked", on); showTab(on);
+    try{ await api(`/api/shows/${id}/update`, {download: on}); s.download = on;
+      toast(on ? "Torrent downloads on — new episodes go to your torrent app" : "Torrent downloads off — list only"); poll() }
+    catch(e){ b.setAttribute("aria-checked", !on); showTab(!on); toast(e.message) }
   };
   if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
-  $("#modal").querySelectorAll("[data-hwatch]").forEach(b => b.onclick = () => watch(id, b.dataset.hwatch));
   $("#modal").querySelectorAll("[data-lplay]").forEach(b => b.onclick = () => playFile(id, +b.dataset.lplay));
+  $("#modal").querySelectorAll("[data-lreveal]").forEach(b => b.onclick = () => api("/api/reveal", {id, ep: +b.dataset.lreveal}).catch(er => toast(er.message)));
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), {btn: $("#e_test"), titleEl: $("#e_title"), groupEl: $("#e_group"), titles: alts, showId: id});
   $("#e_check").onclick = async () => { await api(`/api/shows/${id}/check`,{}); toast("Checking "+s.title+"…") };
   if($("#e_open")) $("#e_open").onclick = () => api("/api/open",{target:s.mal_url});

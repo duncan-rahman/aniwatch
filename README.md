@@ -10,7 +10,7 @@ A small Windows tray app that tracks the anime you're watching and grabs new epi
 - **Netflix quality.** In the watch window, **Quality** shows your profile's data usage (Auto, Low, Medium, High) and changes it there and then. The episode reloads at the same moment behind a black panel, so the new quality takes effect without closing the window. **Show stream stats** opens Netflix's resolution and bitrate overlay.
 - **New play menu.** Click an episode for **Play from PC** (when it's downloaded), **Play from AniStream**, your streaming services (straight to it if there's only one, otherwise a **Play from…** list), and **Show in folder**. Services show their own logo.
 - **Finding releases.** When **Test search** finds nothing from your release groups, **Other groups & season packs…** lists the groups that do release the show (**Use this group** sets it up) and season packs (**Download pack**). That's common for Netflix shows and finished series. A downloaded pack is recorded in the show's Downloads and moves its current episode on.
-- **Better library matching.** Files like `[Group] Show - S01E01v2 [1080p].mkv` and season pack folders are matched to the right season, and episode files found on your PC now appear in the show's Downloads list with a Play button.
+- **Better library matching.** Files like `[Group] Show - S01E01v2 [1080p].mkv` and season pack folders are matched to the right season, and episode files found on your PC now appear in the show's torrent list with a Play button.
 - **Fixes.** The log file is written line by line so it can be read while the app runs, the watch window's browser cache is cleared when it closes, and the exe carries its name and version in its file properties.
 
 ## Features
@@ -106,14 +106,17 @@ Sign in once from **Settings → Streaming services** or in the watch window. Wh
 
 ### Per-show options
 
-Click a show and open **About & tracking** to change these for that show only:
+In a show's header, **Download torrents** switches torrent downloads on or off for that show, and **Remove show** stops tracking it. With downloads off (list only), the show just has its episode list; the **About & tracking** tab only appears when downloads are on.
+
+**About & tracking** changes these for that show only:
 
 - the search title as it appears in release names, with **Test search** to check it. If nothing turns up, **Other groups & season packs…** lists the groups that release the show and any season packs.
 - the release group, or **Any**
 - the current episode and the AniList or MyAnimeList link
 - the watch episode offset for releases that count across seasons
-- **Download torrents for this show** (on/off)
 - **Pause tracking**
+
+Below them, **Available torrents** lists the releases found for the show. Each is marked **Not added** (seen on the torrent site but not sent to your torrent app), **Added** (sent, but not in your library folders yet) or **Downloaded** (the file is on your PC), with **Play** and **Go to file** for downloaded episodes.
 
 ## Data
 
