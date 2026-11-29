@@ -3464,6 +3464,60 @@ def install_watch_hooks() -> None:
     ec.EdgeChrome.on_source_changed = on_src
 
 
+def hang_watchdog() -> None:
+    """If an app window stops responding (Windows' "Not responding"), write what every thread is doing to the
+    log once, so a hang can be traced afterwards. Checks with a harmless WM_NULL message every few seconds."""
+    import traceback
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    pid = os.getpid()
+    enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def our_windows() -> list:
+        found = []
+
+        def cb(hwnd, _):
+            p = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
+            if p.value == pid and user32.IsWindowVisible(hwnd):
+                found.append(hwnd)
+            return True
+        user32.EnumWindows(enum_proc(cb), 0)
+        return found
+
+    def title(hwnd) -> str:
+        buf = ctypes.create_unicode_buffer(200)
+        user32.InternalGetWindowText(hwnd, buf, 200)  # GetWindowText would wait on the hung window itself
+        return buf.value
+
+    reported, since = False, None
+    while True:
+        time.sleep(4)
+        try:
+            hung = []
+            for hwnd in our_windows():
+                res = wintypes.DWORD()
+                ok = user32.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x0002 | 0x0001, 3000, ctypes.byref(res))  # WM_NULL
+                if not ok:
+                    hung.append(title(hwnd) or hex(hwnd))
+            if not hung:
+                if reported:
+                    log.warning("App windows are responding again")
+                reported, since = False, None
+                continue
+            since = since or time.time()
+            if reported or time.time() - since < 6:
+                continue
+            reported = True
+            names = {t.ident: t.name for t in threading.enumerate()}
+            dump = []
+            for ident, frame in sys._current_frames().items():
+                dump.append(f"--- thread {names.get(ident, ident)} ---\n" + "".join(traceback.format_stack(frame)[-14:]))
+            log.error(f"App window not responding ({', '.join(hung)}). What each thread is doing:\n" + "\n".join(dump))
+        except Exception as e:
+            log.debug(f"hang watchdog: {e}")
+
+
 def overlay_js() -> str:
     return (RES_DIR / "watch_overlay.js").read_text(encoding="utf-8")
 
@@ -3839,6 +3893,7 @@ def main() -> int:
     WATCHER.notifier = lambda title, msg: tray.notify(msg, title)
     tray.run_detached()
 
+    threading.Thread(target=hang_watchdog, name="hang-watchdog", daemon=True).start()
     webview.start(private_mode=False, storage_path=str(DATA_DIR / "webview"))
     # window closed for real (quit or close_to_tray disabled)
     try:
