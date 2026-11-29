@@ -1681,8 +1681,8 @@ def recommendations(seasons: list, genres: list[str], page: int = 1, per_page: i
             media = hit[1]
         else:
             media = []
-            for page in range(1, 4):
-                d = (anilist_query(q, {"s": season, "y": year, "g": genres or None, "f": REC_FORMATS, "p": page})
+            for al_page in range(1, 4):  # (not "page": that's the page of results being asked for)
+                d = (anilist_query(q, {"s": season, "y": year, "g": genres or None, "f": REC_FORMATS, "p": al_page})
                      .get("Page") or {})
                 media += d.get("media") or []
                 # genre_in is "any of" — keep only shows with all picked genres
