@@ -379,6 +379,9 @@ button.status:hover,button.status:focus-visible{border-color:var(--border);color
 .implist{display:flex;flex-direction:column;max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff;margin:12px 0}
 .improw{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid #f0e8dc;cursor:pointer}
 .improw:last-child{border-bottom:0}
+.improw .btn{flex:none;padding:5px 12px;font-size:12.5px}
+.imptop{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.impask{position:sticky;bottom:0;display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid var(--border);border-radius:6px;background:var(--panel2);box-shadow:0 -6px 18px #2f29241f}
 .improw img,.improw .ph{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--panel2);flex:none}
 .improw .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .improw .nm small{color:var(--mut);font-size:12px}
@@ -571,7 +574,14 @@ $("#hidew").onchange = () => { page = 0; savePrefs(); render(true) };
 $("#dir").onclick = () => { desc=!desc; $("#dir").textContent = desc?"↓":"↑"; savePrefs(); render(true) };
 $("#q").oninput = () => { page = 0; render(true) };
 $("#status").onclick = async () => { if(S && S.status.state === "checking") return; await api("/api/check_all",{}); toast("Checking all shows…"); poll() };
-$("#addBtn").onclick = openAdd;
+$("#addBtn").onclick = () => {
+  if(!(S && S.anilist && S.anilist.connected)) return openAdd();
+  popMenu($("#addBtn"), [
+    {label: `${LINK16} Add from link`, run: openAdd},
+    {label: `${ALOGO16} Add from AniList`, run: openAniListImport}]);
+};
+function setAddBtn(){ const on = !!(S && S.anilist && S.anilist.connected), b = $("#addBtn");
+  b.innerHTML = on ? "＋ Add anime ▾" : "＋ Add anime"; on ? b.setAttribute("aria-haspopup", "menu") : b.removeAttribute("aria-haspopup") }
 $("#recBtn").onclick = openRecommend;
 $("#setBtn").onclick = openSettings;
 $("#actBtn").onclick = () => { $("#settings").classList.remove("open"); renderActivity(); $("#activity").classList.add("open"); markSeen() };
@@ -952,7 +962,7 @@ function renderActivity(){
     `<div class="act ${a.level}"><time>${new Date(a.at*1000).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})}</time><span>${esc(a.msg)}</span></div>`).join("") || '<p class="hint">No activity yet.</p>';
 }
 async function poll(){
-  try{ S = await api("/api/state"); render(); renderStatus(); if(openId) refreshOpenShow() }
+  try{ S = await api("/api/state"); render(); renderStatus(); setAddBtn(); if(openId) refreshOpenShow() }
   catch(e){ console.error(e) }
 }
 setInterval(poll, 4000);
@@ -986,6 +996,8 @@ function closeMenu(){ document.querySelectorAll(".pmenu").forEach(m => m.remove(
 const TV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v12H3zM8 21h8M12 17v4"/></svg>';
 const PLAY16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
 const MAGNET16 = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4"/></svg>';
+const LINK16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>';
+const ALOGO16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.4 3 0 21h5l1.1-3.3h6.8L14 21h5L12.6 3zm1 10.7 2.1-6.4 2.1 6.4zM17 3v18h4.7l.3-.1V8.3c0-.5.3-.9.8-.9H24V3z"/></svg>';
 const FOLDER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>';
 const GLOBE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>';
 let SVC = {};  // site -> {icon, color}, from /api/stream_services
@@ -1633,28 +1645,49 @@ async function renderAniList(reload){
 async function openAniListImport(){
   $("#settings").classList.remove("open");
   openId = null;
-  $("#modal").setAttribute("aria-label", "Add shows from AniList");
+  $("#modal").setAttribute("aria-label", "Add from AniList");
   $("#modal").innerHTML = `<button class="close" onclick="closeModal()" aria-label="Close">✕</button>
-    <div style="padding:26px 30px"><h2 style="margin:0 0 6px">Add shows from your AniList list</h2>
-    <p class="hint" style="margin:0">Shows on your list that aren't in the app yet. They're added as list only (no torrent downloads; switch that on per show), with your AniList progress as watched.</p>
+    <div style="padding:26px 30px"><h2 style="margin:0 0 6px">Add from AniList</h2>
+    <p class="hint" style="margin:0">Everything on your AniList list. Add shows one at a time or all at once; your AniList progress comes in as watched.</p>
     <div id="imp"><div class="hint" style="padding:16px 0">Loading your list…</div></div></div>`;
   $("#ov").classList.add("open");
   let r;
   try{ r = await api("/api/anilist/list", {}) }catch(e){ $("#imp").innerHTML = `<div class="err">${esc(e.message)}</div>`; return }
-  const L = {CURRENT: "Watching", PLANNING: "Planning", PAUSED: "Paused", REPEATING: "Rewatching"};
-  if(!r.entries.length){ $("#imp").innerHTML = `<p class="hint" style="padding:16px 0">Everything on your AniList list is already here.</p>`; return }
-  $("#imp").innerHTML = `<div class="implist">${r.entries.map(e => `<label class="improw"><input type="checkbox" value="${e.id}" ${e.status === "CURRENT" ? "checked" : ""}>
-      ${e.cover && /^https:\/\//.test(e.cover) ? `<img src="${esc(e.cover)}" alt="">` : `<span class="ph"></span>`}
-      <span class="nm"><b>${esc(e.title)}</b><small>${esc([L[e.status] || e.status, e.progress ? `watched ${e.progress}${e.episodes ? " of " + e.episodes : ""}` : "", e.season, e.format].filter(Boolean).join(" · "))}</small></span></label>`).join("")}</div>
-    <div class="bar"><button class="btn red" id="imp_add">Add selected</button><span class="hint" id="imp_n" style="margin:0"></span></div>`;
-  const count = () => { const n = $("#imp").querySelectorAll("input:checked").length; $("#imp_n").textContent = `${n} selected`; $("#imp_add").disabled = !n };
-  $("#imp").querySelectorAll("input").forEach(i => i.onchange = count); count();
-  $("#imp_add").onclick = async () => {
-    const ids = [...$("#imp").querySelectorAll("input:checked")].map(i => +i.value);
-    $("#imp_add").disabled = true; $("#imp_add").textContent = "Adding…";
-    try{ const a = await api("/api/anilist/import", {ids}); closeModal(); toast(`Added ${a.added.length} show${a.added.length === 1 ? "" : "s"} from AniList`); poll() }
-    catch(e){ toast(e.message); $("#imp_add").disabled = false; $("#imp_add").textContent = "Add selected" }
+  const L = {CURRENT: "Watching", PLANNING: "Planning", PAUSED: "Paused", REPEATING: "Rewatching", COMPLETED: "Completed", DROPPED: "Dropped"};
+  if(!r.entries.length){ $("#imp").innerHTML = `<p class="hint" style="padding:16px 0">Your AniList list is empty.</p>`; return }
+  const E = r.entries, left = () => E.filter(e => !e.have);
+  const draw = () => {
+    const n = left().length;
+    $("#imp").innerHTML = `<div class="imptop"><span class="hint" style="margin:0">${E.length} on your list · ${E.length - n} already here</span>
+        <button type="button" class="btn red" id="imp_all" ${n ? "" : "disabled"}>Add all${n ? ` (${n})` : ""}</button></div>
+      <div class="implist">${E.map(e => `<div class="improw">
+        ${e.cover && /^https:\/\//.test(e.cover) ? `<img src="${esc(e.cover)}" alt="">` : `<span class="ph"></span>`}
+        <span class="nm"><b>${esc(e.title)}</b><small>${esc([L[e.status] || e.status, e.progress ? `watched ${e.progress}${e.episodes ? " of " + e.episodes : ""}` : "", e.season, e.format].filter(Boolean).join(" · "))}</small></span>
+        ${e.have ? `<span class="tst added">In your list</span>` : `<button type="button" class="btn" data-imp="${e.id}">＋ Add</button>`}</div>`).join("")}</div>
+      <div id="impask"></div>`;
+    $("#imp_all").onclick = () => ask(left().map(e => e.id));
+    $("#imp").querySelectorAll("[data-imp]").forEach(b => b.onclick = () => ask([+b.dataset.imp]));
   };
+  // before adding: download torrents for them, or list only?
+  const ask = ids => {
+    const one = ids.length === 1 ? E.find(e => e.id === ids[0]) : null, what = one ? `“${esc(one.title)}”` : `${ids.length} shows`;
+    $("#impask").innerHTML = `<div class="impask" role="dialog" aria-label="Track these shows?">
+      <b>Add ${what}: download torrents for new episodes?</b>
+      <span class="hint" style="margin:0">Episodes already out are left alone either way. You can change this per show later.</span>
+      <div class="bar" style="margin-top:8px">${trackOnly() ? "" : `<button type="button" class="btn red" data-dl="1">Download torrents</button>`}
+        <button type="button" class="btn" data-dl="0">List only</button><button type="button" class="btn" data-dl="x">Cancel</button></div></div>`;
+    $("#impask").scrollIntoView({block: "nearest"});
+    $("#impask").querySelector("button").focus();
+    $("#impask").querySelectorAll("[data-dl]").forEach(b => b.onclick = async () => {
+      if(b.dataset.dl === "x"){ $("#impask").innerHTML = ""; return }
+      $("#impask").querySelectorAll("button").forEach(x => x.disabled = true); b.textContent = "Adding…";
+      try{ const a = await api("/api/anilist/import", {ids, download: b.dataset.dl === "1"});
+        E.forEach(e => { if(ids.includes(e.id)) e.have = true }); draw();
+        toast(`Added ${a.added.length} show${a.added.length === 1 ? "" : "s"}${b.dataset.dl === "1" ? " · new episodes go to your torrent app" : " · list only"}`); poll() }
+      catch(e){ toast(e.message); $("#impask").innerHTML = "" }
+    });
+  };
+  draw();
 }
 async function renderStreamSettings(reload){
   const box = $("#s_stream"); if(!box) return;

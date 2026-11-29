@@ -87,7 +87,7 @@ Click **Connect AniList** in **Settings › AniList account**, sign in to AniLis
 
 AniList keeps one number per show, your progress. The app sends "watched up to episode N" (the last episode with every one before it watched), and marks a show **Completed** once you've watched every episode of a finished show. Every 30 minutes it also checks AniList: if your progress there is ahead (you watched on another device), those episodes are marked watched here. It only adds marks from AniList, never removes them.
 
-**Add shows from my AniList list…** lists the shows you're Watching, Planning, Paused or Rewatching on AniList that aren't in the app. They're added as list only (no torrent downloads; switch that on per show), with your AniList progress as watched.
+Once AniList is connected, **＋ Add anime** becomes a menu: **Add from link** (paste an AniList or MyAnimeList link, as before) or **Add from AniList**, which lists everything on your AniList list, with shows already in the app marked **In your list**. Add shows one at a time with **＋ Add**, or all at once with **Add all**; the app then asks whether to **Download torrents** for new episodes or add them **List only**. Episodes already out are never downloaded, and your AniList progress comes in as watched. (**Add shows from my AniList list…** in Settings opens the same list.)
 
 ### Playing an episode
 

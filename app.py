@@ -2420,7 +2420,7 @@ def anilist_status() -> dict:
 
 def anilist_import_candidates() -> list:
     user = STORE.data.get("anilist_user") or {}
-    data = anilist_user_query("""query($u:Int){MediaListCollection(userId:$u,type:ANIME,status_in:[CURRENT,PLANNING,PAUSED,REPEATING]){
+    data = anilist_user_query("""query($u:Int){MediaListCollection(userId:$u,type:ANIME){
         lists{entries{progress status media{id title{romaji english} coverImage{medium} episodes status format season seasonYear}}}}}""",
                               {"u": user.get("id")})
     have = {int(s["anilist_id"]) for s in STORE.shows() if s.get("anilist_id")}
@@ -2428,23 +2428,23 @@ def anilist_import_candidates() -> list:
     for lst in (data.get("MediaListCollection") or {}).get("lists") or []:
         for e in lst.get("entries") or []:
             m = e.get("media") or {}
-            if not m.get("id") or m["id"] in have:
+            if not m.get("id"):
                 continue
             t = m.get("title") or {}
-            out.append({"id": m["id"], "title": t.get("english") or t.get("romaji") or "?", "romaji": t.get("romaji"),
+            out.append({"id": m["id"], "have": m["id"] in have, "title": t.get("english") or t.get("romaji") or "?", "romaji": t.get("romaji"),
                         "cover": (m.get("coverImage") or {}).get("medium"), "episodes": m.get("episodes"),
                         "media_status": m.get("status"), "format": m.get("format"),
                         "season": " ".join(str(x).title() for x in (m.get("season"), m.get("seasonYear")) if x),
                         "status": e.get("status"), "progress": e.get("progress") or 0})
-    order = {"CURRENT": 0, "REPEATING": 1, "PAUSED": 2, "PLANNING": 3}
+    order = {"CURRENT": 0, "REPEATING": 1, "PAUSED": 2, "PLANNING": 3, "COMPLETED": 4, "DROPPED": 5}
     out.sort(key=lambda x: (order.get(x["status"], 9), x["title"].lower()))
     return out
 
 
-def anilist_import(ids: list) -> list:
-    """Add shows from the AniList list. They're added list-only (no torrent downloads; turn that on per show),
-    with episodes already out counted as had, so nothing old gets downloaded later either."""
-    entries = {e["id"]: e for e in anilist_import_candidates()}
+def anilist_import(ids: list, download: bool = False) -> list:
+    """Add shows from the AniList list, list only or with torrent downloads on. Episodes already out are counted
+    as had either way, so only new episodes are ever downloaded."""
+    entries = {e["id"]: e for e in anilist_import_candidates() if not e["have"]}
     added = []
     for i in ids:
         e = entries.get(int(i))
@@ -2453,7 +2453,7 @@ def anilist_import(ids: list) -> list:
         meta = anilist_meta(anilist_id=int(i))
         if not meta:
             continue
-        show = new_show(meta, search_title=meta.get("title", ""), group="", last_episode=0, download=False)
+        show = new_show(meta, search_title=meta.get("title", ""), group="", last_episode=0, download=bool(download))
         show["last_episode"] = fmt_ep(aired_count(show))
         show["watched"] = list(range(1, int(e["progress"]) + 1))
         show["al_progress"], show["al_status"] = int(e["progress"]), e["status"]
@@ -2463,7 +2463,8 @@ def anilist_import(ids: list) -> list:
         added.append(show["title"])
         threading.Thread(target=lambda sh=show: (ensure_poster(sh), ensure_banner(sh)), daemon=True).start()
     if added:
-        activity(f"Added {len(added)} shows from your AniList list (list only): " + ", ".join(added))
+        activity(f"Added {len(added)} show{'' if len(added) == 1 else 's'} from your AniList list"
+                 f" ({'downloading new episodes' if download else 'list only'}): " + ", ".join(added))
     return added
 
 
@@ -2847,7 +2848,7 @@ class Api(BaseHTTPRequestHandler):
                 except AniListAuthError as e:
                     raise ApiError(str(e))
             if op == "import":
-                added = anilist_import(b.get("ids") or [])
+                added = anilist_import(b.get("ids") or [], download=b.get("download") is True)
                 return {"added": added}
             raise ApiError("unknown AniList action")
 
