@@ -145,6 +145,10 @@ main{padding-bottom:60px}
 .pager button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
 .pager button:disabled{color:#a89c8c;border-color:var(--line);cursor:default}
 .pager .info{margin-left:12px;font-size:13px;color:var(--mut)}
+.btn.white{background:#fff}
+.sico{flex:none;vertical-align:-3px;margin-right:6px}
+.svcbtn .sico{margin-right:0}
+.rec-pager{padding:16px 0 4px}
 .empty{padding:110px 44px;text-align:center;color:var(--mut)}
 .empty h2{color:var(--fg);font-size:28px;margin:0 0 8px}
 
@@ -462,7 +466,7 @@ button.status:hover,button.status:focus-visible{border-color:var(--border);color
   <label class="ctl chk" title="Take shows you've watched all of off the page (finished shows only; search still finds them)"><input type="checkbox" id="hidew">Hide watched</label>
   <div class="spacer"></div>
   <button type="button" class="status" id="status" title="Check for new episodes now"><span class="dot"></span>Idle</button>
-  <button class="btn" id="recBtn" title="Recommend anime"><span>✦ Recommend<span class="rec-long"> anime</span></span></button>
+  <button class="btn white" id="recBtn" title="Recommend Anime"><span>✦ Recommend<span class="rec-long"> Anime</span></span></button>
   <button class="btn red" id="addBtn">＋ Add anime</button>
   <button class="iconbtn" id="actBtn" title="Activity" aria-label="Activity">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
@@ -636,7 +640,7 @@ $("#addBtn").onclick = () => {
   if(!(S && S.anilist && S.anilist.connected)) return openAdd();
   popMenu($("#addBtn"), [
     {label: `${LINK16} Add from link`, run: openAdd},
-    {label: `${ALOGO16} Add from AniList`, run: openAniListImport}]);
+    {label: `${AL_ICON}Add from AniList`, run: openAniListImport}]);
 };
 function setAddBtn(){ const on = !!(S && S.anilist && S.anilist.connected), b = $("#addBtn");
   b.innerHTML = on ? "＋ Add anime ▾" : "＋ Add anime"; on ? b.setAttribute("aria-haspopup", "menu") : b.removeAttribute("aria-haspopup") }
@@ -1056,7 +1060,9 @@ const TV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="
 const PLAY16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
 const MAGNET16 = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4"/></svg>';
 const LINK16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>';
-const ALOGO16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.4 3 0 21h5l1.1-3.3h6.8L14 21h5L12.6 3zm1 10.7 2.1-6.4 2.1 6.4zM17 3v18h4.7l.3-.1V8.3c0-.5.3-.9.8-.9H24V3z"/></svg>';
+// site marks for AniList / MyAnimeList buttons (drawn here, nothing loaded from the sites)
+const AL_ICON = '<svg class="sico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#152232"/><svg x="2.5" y="2.5" width="11" height="11" viewBox="0 0 24 24"><path fill="#02a9ff" d="M6.4 3 0 21h5l1.1-3.3h6.8L14 21h5L12.6 3zm1 10.7 2.1-6.4 2.1 6.4z"/><path fill="#fff" d="M17 3v18h4.7l.3-.1V8.3c0-.5.3-.9.8-.9H24V3z"/></svg></svg>';
+const MAL_ICON = '<svg class="sico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#2e51a2"/><text x="8" y="10.6" text-anchor="middle" font-family="Arial,sans-serif" font-size="6.2" font-weight="800" fill="#fff">MAL</text></svg>';
 const FOLDER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>';
 const GLOBE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>';
 let SVC = {};  // site -> {icon, color}, from /api/stream_services
@@ -1220,17 +1226,18 @@ let rec = null;
 function openRecommend(){
   openId = null;
   const cur = currentKey();
-  rec = {sel: new Set([cur]), extra: [], genres: [], items: null, added: new Set(), seq: 0};
+  rec = {sel: new Set([cur]), extra: [], genres: [], items: null, added: new Set(), seq: 0, page: 1};
   $("#modal").setAttribute("aria-label", "Recommended anime");
   $("#modal").innerHTML = `
   <button class="close" onclick="closeModal()" aria-label="Close">✕</button>
-  <div class="rec-h"><h2>Recommended for you</h2><p>Top 10 highest-rated on AniList that you aren't tracking yet</p></div>
+  <div class="rec-h"><h2>Recommended for you</h2><p>Highest-rated on AniList that you aren't tracking yet, 10 per page</p></div>
   <div class="rec-f">
     <div class="fl"><span class="lb">SEASONS</span><div class="chs" id="r_seasons"></div></div>
     <div class="fl"><span class="lb">GENRES</span><div class="chs" id="r_genres"></div></div>
     <div class="rec-sum" id="r_sum"></div>
   </div>
-  <div class="rec-list" id="r_list"></div>`;
+  <div class="rec-list" id="r_list"></div>
+  <div id="r_pager"></div>`;
   $("#ov").classList.add("open"); $("#ov").scrollTop = 0;
   renderRecFilters(); loadRecs();
 }
@@ -1254,28 +1261,39 @@ function renderRecFilters(){
   $("#r_addg").onchange = e => { const g = e.target.value; if(!g) return; rec.genres.push(g); renderRecFilters(); loadRecs() };
   if($("#r_clr")) $("#r_clr").onclick = () => { rec.genres = []; renderRecFilters(); loadRecs() };
 }
-async function loadRecs(){
+async function loadRecs(page){
+  rec.page = page || 1;
   const seq = ++rec.seq, list = $("#r_list");
   const keys = rec.sel.size ? [...rec.sel] : [currentKey()];
   list.innerHTML = `<div class="epmsg">Asking AniList…</div>`;
   let r;
-  try{ r = await api("/api/recommend", {seasons: keys.map(k => ({season:["WINTER","SPRING","SUMMER","FALL"][k%4], year:Math.floor(k/4)})), genres: rec.genres}) }
+  if($("#r_pager")) $("#r_pager").innerHTML = "";
+  try{ r = await api("/api/recommend", {seasons: keys.map(k => ({season:["WINTER","SPRING","SUMMER","FALL"][k%4], year:Math.floor(k/4)})), genres: rec.genres, page: rec.page}) }
   catch(e){ if(seq===rec.seq && $("#r_list")) $("#r_list").innerHTML = `<div class="epmsg">Couldn't load recommendations: ${esc(e.message)}</div>`; return }
   if(seq !== rec.seq || !$("#r_list")) return;
-  rec.items = r.items;
+  rec.items = r.items; rec.page = r.page;
+  const base = (r.page - 1) * r.per_page;
   if(!r.items.length){ list.innerHTML = `<div class="epmsg">Nothing found — try another season or fewer genres.</div>`; return }
   list.innerHTML = r.items.map((m, i) => {
     const done = rec.added.has(m.anilist_id);
     const eps = m.episodes ? m.episodes + " eps" : (m.status || "");
     return `<div class="rrow">
-      <b class="rk">${i+1}</b>
+      <b class="rk">${base + i + 1}</b>
       <div class="cv" style="${/^https:\/\//.test(m.cover||"") ? `background-image:url('${esc(m.cover)}')` : ""}"></div>
       <div class="tx"><div class="tt" title="${esc(m.romaji)}">${esc(m.title)}${m.in_list ? ` <span class="inlist">In your list: ${esc(m.in_list)}</span>` : ""}</div>
         <div class="mt"><span class="score ${m.score?"":"none"}">${m.score ? "★ "+m.score.toFixed(2) : "No score yet"}</span><span>${esc(m.season ? cap(m.season)+" "+m.year : (m.year||""))}</span>${eps?`<span>${esc(eps)}</span>`:""}<span>${esc(m.genres.slice(0,4).join(", "))}</span></div></div>
-      ${m.mal_id ? `<button type="button" class="btn" data-mal="${m.mal_id}">MAL ↗</button>` : ""}
-      <button type="button" class="btn" data-al="${m.anilist_id}">AniList ↗</button>
+      <button type="button" class="svcbtn" data-al="${m.anilist_id}" title="This show on AniList">${AL_ICON}AniList${EXT13}</button>
+      ${m.mal_id ? `<button type="button" class="svcbtn" data-mal="${m.mal_id}" title="This show on MyAnimeList">${MAL_ICON}MyAnimeList${EXT13}</button>` : ""}
       <button type="button" class="btn ${done?"trk done":"red trk"}" data-add="${m.anilist_id}" ${done?"disabled":""}>${done?"✓ Tracking":"＋ Track"}</button>
     </div>`}).join("");
+  // pages: ‹ Previous · 1 2 3 … · Next ›, like the home page
+  if(r.pages > 1 && $("#r_pager")){
+    let h = `<nav class="pager rec-pager" aria-label="Recommendation pages"><button data-rp="${r.page-1}" ${r.page===1?"disabled":""}>‹ Previous</button>`;
+    for(let p = 1; p <= r.pages; p++) h += `<button data-rp="${p}" ${p===r.page?'aria-current="page"':""}>${p}</button>`;
+    h += `<button data-rp="${r.page+1}" ${r.page===r.pages?"disabled":""}>Next ›</button><span class="info">${base+1}–${base + r.items.length} of ${r.total}</span></nav>`;
+    $("#r_pager").innerHTML = h;
+    $("#r_pager").querySelectorAll("[data-rp]").forEach(b => b.onclick = () => { if(b.disabled) return; loadRecs(+b.dataset.rp); $("#ov").scrollTop = 0 });
+  }
   list.querySelectorAll("[data-mal]").forEach(b => b.onclick = () => api("/api/open", {target:"https://myanimelist.net/anime/"+b.dataset.mal}));
   list.querySelectorAll("[data-al]").forEach(b => b.onclick = () => api("/api/open", {target:"https://anilist.co/anime/"+b.dataset.al}));
   list.querySelectorAll("[data-add]").forEach(b => b.onclick = async () => {
@@ -1457,8 +1475,8 @@ function openShow(id){
       <div class="facts"><span class="score ${s.score?"":"none"}">${s.score?"★ "+s.score.toFixed(2):"No score"}</span>${premiereLabel(s)?`<span>${esc(premiereLabel(s))}</span>`:""}<span>${esc(s.status||"")}</span>${s.total_episodes?`<span>${s.total_episodes} eps</span>`:""}${nextText(s)?`<span style="color:var(--blue)">${esc(nextText(s))}</span>`:""}</div>
       <div class="mrows">
         ${s.anilist_id || s.mal_url ? `<div class="mrow"><span class="ml">Links</span><span class="mbtns">
-          ${s.anilist_id ? `<button type="button" class="svcbtn" id="e_al" title="This show on AniList">AniList${EXT13}</button>` : ""}
-          ${s.mal_url ? `<button type="button" class="svcbtn" id="e_open" title="This show on MyAnimeList">MyAnimeList${EXT13}</button>` : ""}</span></div>` : ""}
+          ${s.anilist_id ? `<button type="button" class="svcbtn" id="e_al" title="This show on AniList">${AL_ICON}AniList${EXT13}</button>` : ""}
+          ${s.mal_url ? `<button type="button" class="svcbtn" id="e_open" title="This show on MyAnimeList">${MAL_ICON}MyAnimeList${EXT13}</button>` : ""}</span></div>` : ""}
         <div class="mrow" id="e_also" hidden></div>
       </div></div>
     <div class="mside">
@@ -1781,7 +1799,7 @@ async function renderAniList(reload){
       <div class="svrow"><button type="button" class="sw" role="switch" id="s_alpull" aria-checked="${st.anilist_pull !== false}" aria-label="Bring in progress from AniList"><span class="knob"></span></button>
         <span class="nm"><b>Bring in progress from AniList</b><small>Episodes you watched elsewhere get marked watched here</small></span></div></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
-      <button type="button" class="btn" id="s_alimport">Add shows from my AniList list…</button>
+      <button type="button" class="btn" id="s_alimport">${AL_ICON}Add shows from my AniList list…</button>
       <span class="hint" style="margin:0">Shows you're Watching or Planning that aren't here yet</span></div>`;
   $("#s_alsync").onclick = async () => { $("#s_alsync").disabled = true; try{ alStat = await api("/api/anilist/sync", {}); renderAniList(); poll() }catch(e){ toast(e.message) } };
   $("#s_aldis").onclick = async () => { try{ alStat = await api("/api/anilist/disconnect", {}); renderAniList(); toast("Disconnected. Your watched marks stay on this PC."); poll() }catch(e){ toast(e.message) } };
