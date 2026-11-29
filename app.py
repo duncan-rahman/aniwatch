@@ -1431,7 +1431,7 @@ def episode_list(show: dict, lo: int | None = None, names: bool = False) -> dict
         eps.append({"n": n, "at": dates.get(str(n)), "aired": n <= aired or n in local,
                     "downloaded": n in got or n in local, "local": n in local,
                     "name": nm[0], "thumb": nm[1]})
-    return {"count": count, "aired": aired, "lo": lo, "hi": hi, "range": EP_RANGE, "offset": off,
+    return {"count": count, "aired": aired, "total": total or None, "lo": lo, "hi": hi, "range": EP_RANGE, "offset": off,
             "next_ep": nxt if upcoming else None, "next_at": nxt_at if upcoming else None,
             "has_names": bool(ep_names), "names_source": names_src if ep_names else "",
             "tmdb_key": bool(tmdb_key()), "eps": eps}

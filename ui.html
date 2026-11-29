@@ -228,7 +228,7 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .epgrid.cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .ept{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:4px;min-height:66px;padding:10px 12px;border-radius:7px;border:1px solid var(--line);background:#fff;text-align:left;cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s}
 .ept:hover,.ept:focus-visible{transform:translateY(-2px);box-shadow:0 6px 16px #2f292422;border-color:var(--accent);outline:none}
-.ept .n{display:flex;align-items:center;gap:6px}.ept .n b{font-size:17px;font-weight:800}
+.ept .n{display:flex;align-items:center;gap:6px}.ept .n .lf{margin-left:auto;font-size:11px;color:var(--mut);white-space:nowrap}.ept .n b{font-size:17px;font-weight:800}
 .ept .d{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ept .pl{position:absolute;right:8px;top:8px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s}
 .ept .pl svg{width:9px;height:9px}
@@ -1014,7 +1014,7 @@ async function watch(id, ep){
 
 /* ---------- modals ---------- */
 /* ---------- episode list ---------- */
-let epView = {id:null, lo:null, desc:null, data:null};
+let epView = {id:null, lo:null, data:null};
 function epDate(ts){ if(!ts) return ""; const d=new Date(ts*1000), n=new Date();
   return d.toLocaleDateString([], d.getFullYear()===n.getFullYear() ? {month:"short",day:"numeric"} : {month:"short",day:"numeric",year:"numeric"}) }
 async function loadEpisodes(s, lo, focusEp){
@@ -1025,7 +1025,6 @@ async function loadEpisodes(s, lo, focusEp){
   catch(e){ if(openId===id && $("#epPanel")) $("#epPanel").innerHTML = `<div class="epmsg">Couldn't load episodes: ${esc(e.message)}</div>`; return }
   if(openId !== id || !$("#epPanel")) return;
   epView.lo = d.lo; epView.data = d;
-  if(epView.desc === null) epView.desc = d.count > d.range;  // long series: newest first
   renderEpisodes(s, focusEp);
 }
 function renderEpisodes(s, focusEp){
@@ -1033,18 +1032,26 @@ function renderEpisodes(s, focusEp){
   $("#t_epsn").textContent = d.aired ? `· ${d.aired}${d.count > d.aired ? " of "+d.count : ""} aired` : "";
   if(!d.count){ panel.innerHTML = `<div class="epmsg">No episodes yet${d.next_at ? " — episode 1 airs "+esc(futureDate(d.next_at)) : ""}.</div>`; return }
   const long = d.count > d.range, wantNames = !!S.settings.show_episode_names, cards = wantNames && d.has_names;
-  let eps = d.eps.slice(); if(epView.desc) eps.reverse();
+  // order: the next episode to air (only that one of the unaired ones), then newest to oldest
+  const isUp = e => !e.aired, nextN = d.next_ep || (d.eps.find(isUp) || {}).n;
+  let eps = d.eps.filter(e => !isUp(e)).reverse();
+  const nx = d.eps.find(e => isUp(e) && e.n === nextN)
+    || (nextN && nextN > d.hi && d.hi >= d.aired ? {n: nextN, aired: false, at: d.next_at} : null);  // on the next page
+  if(nx) eps.unshift(nx);
+  const left = d.total && d.total > d.aired ? d.total - d.aired : 0;  // still to air this season, counting the next one
   const chips = [];
   if(long) for(let a = 1; a <= d.count; a += d.range){ const b = Math.min(a + d.range - 1, d.count);
-    chips.push(`<button type="button" class="rchip" data-lo="${a}" aria-pressed="${a===d.lo}">${a}–${b}</button>`) }
+    chips.unshift(`<button type="button" class="rchip" data-lo="${a}" aria-pressed="${a===d.lo}">${a}–${b}</button>`) }
   const W = new Set(s.watched || []);
   const tile = e => {
-    const up = !e.aired, next = up && e.n === d.next_ep, latest = !up && e.n === d.aired, seen = !up && W.has(e.n);
+    const up = !e.aired, next = up && e.n === nextN, latest = !up && e.n === d.aired, seen = !up && W.has(e.n);
     const dot = up ? "up" : e.downloaded ? "dl" : latest ? "new" : "none";
-    const date = up ? (next ? "Airs " + futureDate(d.next_at) : (e.at ? futureDate(e.at) : "Not aired yet"))
+    const airs = e.n === d.next_ep ? d.next_at : e.at;
+    const lf = up && left ? `${left} left` : "";  // in the date on cards; beside the number on small tiles
+    const date = up ? (airs ? "Airs " + futureDate(airs) : "Not aired yet") + (lf && cards ? " · " + lf : "")
                     : seen ? "Watched" : (latest ? "New" + (e.at ? " · " + epDate(e.at) : "") : epDate(e.at) || "Aired");
     const cls = "ept" + (up ? " up" : "") + (next ? " next" : "") + (latest ? " latest" : "") + (seen ? " seen" : "") + (cards ? " card" : "");
-    const aria = up ? `Episode ${e.n}, ${date}` : `Episode ${e.n}${seen ? ", watched" : ""}${e.local ? ", on your PC" : e.downloaded ? ", downloaded" : ""}`;
+    const aria = up ? `Episode ${e.n}, ${date.replace(/ · \d+ left$/, "")}${lf ? `, ${left} left this season` : ""}` : `Episode ${e.n}${seen ? ", watched" : ""}${e.local ? ", on your PC" : e.downloaded ? ", downloaded" : ""}`;
     const wk = seen ? `<svg class="wk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>` : "";
     const pc = e.local ? `<span class="pc" title="This episode's file is on your PC">On PC</span>` : "";
     const thumb = cards && !up && /^https:\/\//.test(e.thumb||"") ? ` style="background-image:url('${esc(e.thumb)}')"` : "";
@@ -1052,17 +1059,15 @@ function renderEpisodes(s, focusEp){
       <span class="th"${thumb}><span class="no">EP ${e.n}</span><i class="dot ${dot}"></i>${pc}${wk}${up?"":`<span class="pl">${PLAY}</span>`}</span>
       <span class="tx"><span class="nm">${esc(up ? (next ? "Next episode" : "Not aired yet") : (e.name || "Episode "+e.n))}</span><span class="d">${esc(date)}</span></span></button>`;
     return `<button type="button" class="${cls}" data-ep="${e.n}" data-up="${up?1:""}" aria-label="${esc(aria)}">
-      <span class="n"><b>${e.n}</b>${wk}<i class="dot ${dot}"></i>${pc}</span><span class="d">${esc(date)}</span>${up?"":`<span class="pl">${PLAY}</span>`}</button>`;
+      <span class="n"><b>${e.n}</b>${wk}<i class="dot ${dot}"></i>${pc}${lf ? `<span class="lf">${lf}</span>` : ""}</span><span class="d">${esc(date)}</span>${up?"":`<span class="pl">${PLAY}</span>`}</button>`;
   };
   panel.innerHTML = `
     ${long ? `<div class="eptools"><div class="rng">${chips.join("")}</div>
-      <label class="goto">Go to ep <input type="number" id="ep_go" min="1" max="${d.count}" placeholder="${Math.max(1, d.aired - 50)}"></label>
-      <button type="button" class="rchip" id="ep_ord">${epView.desc ? "Newest first ↓" : "Oldest first ↑"}</button></div>` : ""}
+      <label class="goto">Go to ep <input type="number" id="ep_go" min="1" max="${d.count}" placeholder="${Math.max(1, d.aired - 50)}"></label></div>` : ""}
     <div class="eplegend"><span><svg class="wk" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="3" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Watched</span><span><i class="dot dl"></i>Downloaded</span>${d.eps.some(e => e.local) ? `<span><span class="pc">On PC</span>File on your PC</span>` : ""}<span><i class="dot new"></i>Latest out</span><span><i class="dot up"></i>Not aired yet</span>
       <span class="grow"></span><span>${!s.can_watch ? "Set a watch link in Settings to stream episodes" : wantNames && !d.has_names ? (d.tmdb_key ? "No episode names on AniList or TMDB for this show" : "No episode names on AniList — add a TMDB key in Settings for newer shows") : !wantNames ? "Spoiler-free: numbers and dates only" : d.names_source === "TMDB" ? "Names & stills from TMDB · click an episode to play it or mark it watched" : "Click an episode to play it or mark it watched"}</span></div>
     <div class="epgrid${cards ? " cards" : ""}">${eps.map(tile).join("")}</div>`;
   panel.querySelectorAll(".rchip[data-lo]").forEach(b => b.onclick = () => loadEpisodes(s, +b.dataset.lo));
-  if($("#ep_ord")) $("#ep_ord").onclick = () => { epView.desc = !epView.desc; renderEpisodes(s) };
   if($("#ep_go")) $("#ep_go").onkeydown = e => { if(e.key !== "Enter") return;
     const n = Math.round(+e.target.value); if(!(n >= 1 && n <= d.count)) return toast(`Pick an episode from 1 to ${d.count}`);
     const lo = Math.floor((n - 1) / d.range) * d.range + 1;
@@ -1308,7 +1313,7 @@ function openShow(id){
     api("/api/settings", {settings:{show_episode_names:v}}).catch(e => toast(e.message));
     loadEpisodes(s, epView.lo);
   };
-  epView = {id, lo:null, desc:null, data:null};
+  epView = {id, lo:null, data:null};
   loadEpisodes(s, null);
   const err = $("#e_err");
   setPlayBtn(s);
