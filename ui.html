@@ -180,8 +180,8 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview.on{display:block}
 .preview div{padding:5px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px}
 .preview div b{color:var(--green);min-width:52px}
-.preview div{align-items:center}
-.preview div .tt{flex:1;min-width:0}
+.preview .pvrow{align-items:center}
+.preview .pvrow .tt{flex:1;min-width:0}
 .preview .mini{min-height:26px;font-size:12px}
 .preview .msg{color:var(--mut)}
 .preview.tall{max-height:420px}
@@ -194,7 +194,7 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview .sug .hint{display:block;margin:0 0 6px;font-size:12px}
 .preview .srow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
 .preview .srow:last-child{border-bottom:0}
-.preview .srow .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.preview .srow .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:0;border:0}
 .preview .srow .st b{color:var(--ink,#2f2924);min-width:0;font-size:13px}
 .preview .srow .st span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .preview .srow .btn{padding:5px 12px;font-size:12.5px;flex:none}
@@ -1218,7 +1218,7 @@ function previewHtml(r, show){
   const act = x => !show || !torrentsOn(show) ? ""
     : sent.has(x.title) ? `<span class="tst added">Added</span>`
     : `<button type="button" class="mini" data-pvadd="${esc(x.key)}" aria-label="Send episode ${esc(x.ep)} to your torrent app">+&nbsp;Add</button>`;
-  return r.releases.slice().reverse().map(x => `<div><b>ep ${x.ep}</b><span class="tt">${esc(x.title)}</span>${act(x)}</div>`).join("");
+  return r.releases.slice().reverse().map(x => `<div class="pvrow"><b>ep ${x.ep}</b><span class="tt">${esc(x.title)}</span>${act(x)}</div>`).join("");
 }
 // ctx: {titleEl, groupEl, titles (other names for the show), showId}
 async function runPreview(btn, box, ctx){
