@@ -1647,7 +1647,12 @@ def _franchise_stems(names) -> set[str]:
     return out
 
 
-def recommendations(seasons: list, genres: list[str], limit: int = 10) -> list[dict]:
+REC_MAX = 150  # how far down the ranking the pages go
+
+
+def recommendations(seasons: list, genres: list[str], page: int = 1, per_page: int = 10) -> dict:
+    """One page of the highest-rated shows you aren't tracking (ranked over every picked season)."""
+    limit = REC_MAX
     tracked_al = {s.get("anilist_id") for s in STORE.shows() if s.get("anilist_id")}
     tracked_mal = {s.get("mal_id") for s in STORE.shows() if s.get("mal_id")}
     tracked_stems: dict[str, str] = {}  # stem -> "Season 1" style label of what you track
@@ -1695,8 +1700,11 @@ def recommendations(seasons: list, genres: list[str], limit: int = 10) -> list[d
             m["_in_list"] = tracked_stems[sorted(hit)[0]] if hit else ""  # another season you track
             found[m["id"]] = m
     ranked = sorted(found.values(), key=lambda m: -(m.get("averageScore") or 0))[:limit]
+    per_page = max(1, min(int(per_page or 10), 50))
+    pages = max(1, -(-len(ranked) // per_page))
+    page = max(1, min(int(page or 1), pages))
     out = []
-    for m in ranked:
+    for m in ranked[(page - 1) * per_page: page * per_page]:
         t = m.get("title") or {}
         out.append({
             "anilist_id": m["id"], "mal_id": m.get("idMal"),
@@ -1708,7 +1716,7 @@ def recommendations(seasons: list, genres: list[str], limit: int = 10) -> list[d
             "status": _AL_STATUS.get(m.get("status") or "", ""),
             "in_list": m.get("_in_list") or "",
         })
-    return out
+    return {"items": out, "page": page, "pages": pages, "total": len(ranked), "per_page": per_page}
 
 
 def due_for_check(show: dict) -> bool:
@@ -2722,7 +2730,7 @@ class Api(BaseHTTPRequestHandler):
 
         if path == "/api/recommend":
             try:
-                return {"items": recommendations(b.get("seasons") or [], b.get("genres") or [])}
+                return recommendations(b.get("seasons") or [], b.get("genres") or [], page=b.get("page") or 1)
             except urllib.error.URLError as e:
                 raise ApiError(f"AniList lookup failed: {e}")
 
