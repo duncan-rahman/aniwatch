@@ -1179,6 +1179,18 @@ def stream_links_loop() -> None:
         time.sleep(6 * 3600)
 
 
+def anilist_backfill() -> None:
+    """Shows saved before the About tab's details (format, air dates, studio pages) were kept get them shortly
+    after start, paused shows included, rather than whenever the next check reaches them."""
+    time.sleep(8)
+    for sh in list(STORE.shows()):
+        if "format" not in sh:
+            try:
+                ensure_anilist(sh)
+            except Exception as e:
+                log.debug("AniList details for %s: %s", sh.get("title"), e)
+
+
 def service_home(site: str) -> str:
     if site in SERVICE_AUTH:
         return SERVICE_AUTH[site][0]
@@ -3591,6 +3603,7 @@ def main() -> int:
     threading.Thread(target=library_loop, daemon=True).start()
     threading.Thread(target=stream_links_loop, daemon=True).start()
     threading.Thread(target=anilist_loop, daemon=True).start()
+    threading.Thread(target=anilist_backfill, name="anilist-backfill", daemon=True).start()
     unmatched = [x["id"] for x in STORE.shows() if not x.get("anilist_id") and x.get("needs_review")]
     if unmatched:
         threading.Thread(target=_match_imported, args=(unmatched,), daemon=True).start()

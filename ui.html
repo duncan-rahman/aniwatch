@@ -216,8 +216,9 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .mprog .linkbtn{align-self:flex-start;padding:2px 0}
 .about{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:28px}
 .amain{display:flex;flex-direction:column;gap:14px;min-width:0}
-.infopanel{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.infopanel>div{background:#fff;padding:10px 14px;min-width:0}
+/* cell lines drawn by each cell (not grid gaps), so a short last row leaves white space, not a grey block */
+.infopanel{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.infopanel>div{padding:10px 14px;min-width:0;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line)}
 .infopanel dt{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:700}
 .infopanel dd{margin:3px 0 0;font-weight:600;font-size:13.5px}
 .infopanel dd .lnk{all:unset;cursor:pointer;color:var(--blue,#2f5d73);text-decoration:underline;text-underline-offset:2px}
@@ -1371,7 +1372,12 @@ function infoPanel(s){
   if(s.status) cells.push(["Status", esc(s.status)]);
   if(s.score) cells.push(["Score", `<span style="color:var(--green)">★ ${s.score.toFixed(2)}</span>`]);
   const to = s.aired_to || (s.status === "Finished Airing" ? airedTs(s) : null);
-  if(s.aired_from) cells.push(["Aired", esc(to && to > s.aired_from ? `${dayLabel(s.aired_from)} – ${dayLabel(to)}` : `Since ${dayLabel(s.aired_from)}`)]);
+  if(s.aired_from){
+    const sameYear = to && new Date(to * 1000).getFullYear() === new Date(s.aired_from * 1000).getFullYear();
+    const from = sameYear ? new Date(s.aired_from * 1000).toLocaleDateString([], {day: "numeric", month: "short"}) : dayLabel(s.aired_from);
+    const planned = to && to > now() && s.status !== "Finished Airing";  // AniList's expected end date
+    cells.push(["Aired", esc(to && to > s.aired_from ? `${from} – ${dayLabel(to)}${planned ? " (planned)" : ""}` : `Since ${dayLabel(s.aired_from)}`)]);
+  }
   if(premiereLabel(s)) cells.push(["Season", esc(premiereLabel(s))]);
   const st = (s.studio_links || []).length ? s.studio_links.map(x => `<button type="button" class="lnk" data-studio="${esc(x.url)}" title="${esc(x.name)} on AniList (opens in your browser)">${esc(x.name)} ↗</button>`).join(", ")
            : esc((s.studios || []).join(", "));
