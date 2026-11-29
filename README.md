@@ -110,7 +110,7 @@ Next to a show's tabs, **Download torrents** switches torrent downloads on or of
 
 **About & tracking** changes these for that show only:
 
-- the search title as it appears in release names, with **Test search** to check it. If nothing turns up, **Other groups & season packs…** lists the groups that release the show and any season packs.
+- the search title as it appears in release names, with **Test search** to check it. Each episode it finds has **+ Add** to send it to your torrent app, which is handy for episodes that are already out. If nothing turns up, **Other groups & season packs…** lists the groups that release the show and any season packs.
 - the release group, or **Any**
 - the current episode and the AniList or MyAnimeList link
 - the watch episode offset for releases that count across seasons

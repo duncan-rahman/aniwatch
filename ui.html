@@ -180,6 +180,9 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview.on{display:block}
 .preview div{padding:5px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px}
 .preview div b{color:var(--green);min-width:52px}
+.preview div{align-items:center}
+.preview div .tt{flex:1;min-width:0}
+.preview .mini{min-height:26px;font-size:12px}
 .preview .msg{color:var(--mut)}
 .preview.tall{max-height:420px}
 .preview .pvbar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px 6px 12px;background:var(--panel2);border-bottom:1px solid var(--line)}
@@ -196,7 +199,7 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview .srow .st span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .preview .srow .btn{padding:5px 12px;font-size:12.5px;flex:none}
 .preview .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--panel2);color:var(--mut);margin-left:6px;vertical-align:1px}
-.hist{margin-top:18px}
+.hist{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
 .mside{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none;padding-bottom:6px}
 .mswitches{margin-left:auto;display:flex;align-items:center;gap:24px}
 .mswitches .sw{margin-left:0}
@@ -1207,10 +1210,15 @@ function groupOptions(sel){
   const g = S.groups.slice(); if(sel && !g.includes(sel)) g.push(sel);
   return `<option value="">Any (priority order)</option>` + g.map(x => `<option ${x===sel?"selected":""}>${esc(x)}</option>`).join("");
 }
-function previewHtml(r){
+function previewHtml(r, show){
   if(r.errors?.length && !r.releases.length) return `<div class="msg">Search failed: ${esc(r.errors.join("; "))}</div>`;
   if(!r.releases.length) return `<div class="msg">No releases found from your release groups.</div>`;
-  return r.releases.slice().reverse().map(x => `<div><b>ep ${x.ep}</b><span>${esc(x.title)}</span></div>`).join("");
+  // in a show's details (downloads on): each result can be sent; ones already sent say so
+  const sent = new Set(show ? (show.history || []).filter(h => !h.tracked).map(h => h.title) : []);
+  const act = x => !show || !torrentsOn(show) ? ""
+    : sent.has(x.title) ? `<span class="tst added">Added</span>`
+    : `<button type="button" class="mini" data-pvadd="${esc(x.key)}" aria-label="Send episode ${esc(x.ep)} to your torrent app">+&nbsp;Add</button>`;
+  return r.releases.slice().reverse().map(x => `<div><b>ep ${x.ep}</b><span class="tt">${esc(x.title)}</span>${act(x)}</div>`).join("");
 }
 // ctx: {titleEl, groupEl, titles (other names for the show), showId}
 async function runPreview(btn, box, ctx){
@@ -1218,9 +1226,18 @@ async function runPreview(btn, box, ctx){
   const titles = [...new Set([title, ...(ctx.titles || [])].filter(Boolean))];
   btn.disabled = true; box.classList.remove("tall"); box.classList.add("on"); box.innerHTML = `<div class="msg">Searching…</div>`;
   let r = null;
-  const bar = `<div class="pvbar"><span>Search results</span><button type="button" data-pvclose aria-label="Hide search results">✕ Hide</button></div>`;
-  try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = bar + previewHtml(r) }
-  catch(e){ box.innerHTML = bar + `<div class="msg">${esc(e.message)}</div>` }
+  const show = ctx.showId ? S.shows.find(x => x.id === ctx.showId) : null;
+  const bar = n => `<div class="pvbar"><span>Test search · ${esc(group || "any group")}${n == null ? "" : ` · ${n} found`}</span><button type="button" data-pvclose aria-label="Hide search results">✕ Hide</button></div>`;
+  try{ r = await api("/api/preview", {search_title: title, group, titles}); box.innerHTML = bar(r.releases.length) + previewHtml(r, show) }
+  catch(e){ box.innerHTML = bar() + `<div class="msg">${esc(e.message)}</div>` }
+  box.querySelectorAll("[data-pvadd]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "Adding…";
+    try{ const res = await api("/api/grab_ep", {key: b.dataset.pvadd, show_id: show.id});
+      show.history = res.history; b.outerHTML = `<span class="tst added">Added</span>`;
+      if($("#e_hist")){ $("#e_hist").innerHTML = downloadsHtml(show); bindHist(show) }
+      toast("Sent to your torrent app") }
+    catch(er){ toast(er.message); b.disabled = false; b.innerHTML = "+&nbsp;Add" }
+  });
   const hide = box.querySelector("[data-pvclose]");
   if(hide) hide.onclick = () => { box.classList.remove("on", "tall"); box.innerHTML = ""; btn.focus() };
   btn.disabled = false;

@@ -2530,8 +2530,43 @@ class Api(BaseHTTPRequestHandler):
             tmp = {"search_title": b.get("search_title", ""), "group": b.get("group", ""), "last_episode": 0,
                    "alt_titles": titles}
             found, errors = find_releases(tmp, min_episode=-1)
-            return {"releases": [{"ep": fmt_ep(ep), "title": it["title"], "site": it["site"]} for ep, it in found[-30:]],
-                    "errors": errors}
+            out = []
+            for ep, it in found[-30:]:
+                key = secrets.token_urlsafe(8)  # so a result can be sent with /api/grab_ep
+                SUGGEST_CACHE[key] = {**it, "_ep": ep}
+                out.append({"ep": fmt_ep(ep), "title": it["title"], "site": it["site"], "key": key})
+            while len(SUGGEST_CACHE) > 600:
+                SUGGEST_CACHE.pop(next(iter(SUGGEST_CACHE)))
+            return {"releases": out, "errors": errors}
+
+        if path == "/api/grab_ep":  # send one episode from Test search results to the torrent app
+            item = SUGGEST_CACHE.get(b.get("key") or "")
+            if not item or "_ep" not in item:
+                raise ApiError("That search result has expired. Run Test search again.")
+            show = STORE.get_show(str(b.get("show_id") or ""))
+            if not show:
+                raise ApiError("show not found")
+            if not wants_download(show):
+                raise ApiError("Turn on Download torrents for this show first")
+            try:
+                how = hand_off(item, show)
+            except Exception as e:
+                raise ApiError(f"Couldn't open the torrent: {e}")
+            with STORE.lock:
+                hist = show.setdefault("history", [])
+                h = next((x for x in hist if x.get("title") == item["title"]), None)
+                if h:  # was only found before (list only): now added
+                    for k in ("tracked", "magnet", "torrent_url"):
+                        h.pop(k, None)
+                    h["added_at"] = time.time()
+                else:
+                    hist.insert(0, {"ep": fmt_ep(item["_ep"]), "title": item["title"], "site": item.get("site"),
+                                    "at": time.time()})
+                    del hist[50:]
+                show["last_download_at"] = time.time()
+                STORE.save()
+            activity(f"{show.get('title')}: sent {item['title']} to torrent app ({how})", show_id=show["id"])
+            return {"ok": True, "how": how, "history": show.get("history") or []}
 
         if path == "/api/suggest_groups":
             titles = [t.strip() for t in (b.get("titles") or []) if isinstance(t, str) and t.strip()]
