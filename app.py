@@ -3059,7 +3059,14 @@ RESTART_COVER_JS = r"""(() => { try {
 
 
 class WatchApi:
-    """Exposed to the watch page as window.pywebview.api — only fixed, harmless actions."""
+    """Exposed to the watch page as window.pywebview.api — only fixed, harmless actions.
+
+    The page is a third-party site, and pywebview's bridge would otherwise resolve any dotted name against this
+    object (e.g. "_s.__dict__" or "step.__func__.__globals__"), so install_watch_hooks only lets through calls
+    whose name is exactly one of EXPOSED."""
+
+    EXPOSED = frozenset({"state", "step", "toggle_fullscreen", "set_fullscreen", "toggle_pin", "open_in_browser",
+                         "gallery", "player_keys", "report_account", "netflix_data_usage", "go", "set_adblock"})
 
     def __init__(self, sess: WatchSession):
         self._s = sess
@@ -3121,7 +3128,10 @@ class WatchApi:
         return self._s.on_top
 
     def open_in_browser(self):
-        os.startfile(self._s.url())
+        u = self._s.url()
+        if not re.match(r"https?://", u, re.I):  # only ever a web page, never a local file or other protocol
+            return False
+        os.startfile(u)
         return True
 
     def gallery(self):
@@ -3184,6 +3194,10 @@ class WatchApi:
         return bool(on)
 
 
+PYWEBVIEW_INTERNAL = frozenset({"pywebviewMoveWindow", "pywebviewEventHandler", "pywebviewAsyncCallback",
+                                "pywebviewStateUpdate", "pywebviewStateDelete"})
+
+
 def install_watch_hooks() -> None:
     """Patch pywebview's WebView2 handlers so watch windows block ads, pop-ups and redirects."""
     try:
@@ -3191,6 +3205,22 @@ def install_watch_hooks() -> None:
     except Exception as e:
         log.warning(f"Ad blocking unavailable: {e}")
         return
+    orig_bridge = ec.js_bridge_call
+
+    def bridge(window, func_name, param, value_id):
+        # pywebview resolves the name with getattr on each dotted part, private ones included: allow only the
+        # watch toolbar's own methods, called by their plain name.
+        # (pywebview's own messages are handled before the getattr lookup and never reach the js_api object)
+        if func_name in PYWEBVIEW_INTERNAL:
+            return orig_bridge(window, func_name, param, value_id)
+        api = getattr(window, "_js_api", None)
+        allowed = getattr(type(api), "EXPOSED", frozenset()) | set(getattr(window, "_functions", {}) or {})
+        if not isinstance(func_name, str) or func_name not in allowed or not isinstance(param, list):
+            log.warning(f"Blocked a call from a page to {str(func_name)[:80]!r}")
+            return None
+        return orig_bridge(window, func_name, param, value_id)
+
+    ec.js_bridge_call = bridge
     orig_req = ec.EdgeChrome.on_web_resource_request
     orig_new = ec.EdgeChrome.on_new_window_request
     orig_nav = ec.EdgeChrome.on_navigation_start
