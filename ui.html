@@ -338,6 +338,39 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
   .form,.form.two{grid-template-columns:1fr}.search{width:150px}.list,.flatbar,.older{margin-left:16px;margin-right:16px}
   .lrow{grid-template-columns:46px minmax(0,1fr) 70px 92px}.lrow .opt{display:none}
 }
+/* watched episodes, AniList */
+button.status{background:none;border:1px solid transparent;border-radius:4px;padding:0 8px;min-height:36px;font:inherit;font-size:12px;cursor:pointer;text-align:left}
+button.status:hover,button.status:focus-visible{border-color:var(--border);color:var(--fg);outline:none}
+.status .rf{margin-left:6px;color:var(--fg);font-size:14px}
+.tag.watched{background:#2b5d34;display:inline-flex;align-items:center;gap:3px} .tag.caught{background:var(--blue)}
+.dvd .wbar{height:4px;border-radius:2px;background:#ffffff33;margin-top:6px;overflow:hidden}
+.dvd .wbar i{display:block;height:100%;background:#7fc27a}
+.ept.seen{background:#f4f1ec} .ept.seen .n b{color:#8a7d70} .ept.seen.latest{border-color:var(--line)}
+.ept .wk{width:14px;height:14px;flex:none;color:var(--green)}
+.ept.card .th .wk{position:absolute;right:8px;bottom:8px;width:20px;height:20px;padding:3px;border-radius:50%;background:#fff;box-sizing:border-box}
+.pmenu .sep{height:1px;background:var(--line);margin:4px 6px;padding:0;min-height:0;pointer-events:none}
+.wprog{display:flex;flex-direction:column;gap:6px;max-width:440px;margin-top:4px}
+.wprog .wtop{display:flex;align-items:baseline;gap:10px;font-size:13px;flex-wrap:wrap}
+.wprog .wtop span{color:var(--mut)}
+.wprog .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.wprog .bar i{display:block;height:100%;background:var(--accent)}
+.wprog .mini{align-self:flex-start;margin-top:2px}
+.hidnote{margin:6px 44px 30px;padding:12px 16px;border:1px dashed var(--border);border-radius:8px;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--fg2)}
+.hidnote span{flex:1}
+.alcard{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px;flex-wrap:wrap}
+.alcard .av{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#02a9ff,var(--blue)) center/cover;flex:none}
+.alcard .who{flex:1;min-width:160px;display:flex;flex-direction:column;gap:2px}
+.alcard .who small{font-size:12px;color:var(--green)} .alcard .who small.err{color:#8e2a20}
+.albtn{background:#02a9ff;color:#fff;border:0;border-radius:4px;padding:0 16px;min-height:44px;font:inherit;font-weight:700;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.albtn:disabled{opacity:.6;cursor:default}
+.alsw{background:#fff;border:1px solid var(--line);border-radius:6px}
+.alsw .svrow .nm small{color:var(--mut)}
+.implist{display:flex;flex-direction:column;max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:6px;background:#fff;margin:12px 0}
+.improw{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid #f0e8dc;cursor:pointer}
+.improw:last-child{border-bottom:0}
+.improw img,.improw .ph{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--panel2);flex:none}
+.improw .nm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.improw .nm small{color:var(--mut);font-size:12px}
 </style>
 </head>
 <body>
@@ -357,9 +390,9 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
   </label>
   <button class="iconbtn" id="dir" title="Toggle ascending/descending" aria-label="Toggle sort direction">↓</button>
   <label class="ctl chk" title="Organise into rows by airing season"><input type="checkbox" id="byseason" checked>By season</label>
+  <label class="ctl chk" title="Take shows you've watched all of off the page (finished shows only; search still finds them)"><input type="checkbox" id="hidew">Hide watched</label>
   <div class="spacer"></div>
-  <span class="status" id="status"><span class="dot"></span>Idle</span>
-  <button class="btn" id="checkAll">⟳ Check now</button>
+  <button type="button" class="status" id="status" title="Check for new episodes now"><span class="dot"></span>Idle</button>
   <button class="btn" id="recBtn" title="Recommend anime"><span>✦ Recommend<span class="rec-long"> anime</span></span></button>
   <button class="btn red" id="addBtn">＋ Add anime</button>
   <button class="iconbtn" id="actBtn" title="Activity" aria-label="Activity">
@@ -492,14 +525,16 @@ function trackOnly(){ return S && S.settings.download_method === "none" }
 /* ---------- controls ---------- */
 $("#sort").value = prefs.sort || "season";
 $("#byseason").checked = prefs.byseason !== false;
+$("#hidew").checked = !!prefs.hidew;
 let desc = prefs.desc !== false;
 $("#dir").textContent = desc ? "↓" : "↑";
-function savePrefs(){ store("prefs", JSON.stringify({sort:$("#sort").value, byseason:$("#byseason").checked, desc})) }
+function savePrefs(){ store("prefs", JSON.stringify({sort:$("#sort").value, byseason:$("#byseason").checked, hidew:$("#hidew").checked, desc})) }
 $("#sort").onchange = () => { page = 0; savePrefs(); render(true) };
 $("#byseason").onchange = () => { page = 0; savePrefs(); render(true) };
+$("#hidew").onchange = () => { page = 0; savePrefs(); render(true) };
 $("#dir").onclick = () => { desc=!desc; $("#dir").textContent = desc?"↓":"↑"; savePrefs(); render(true) };
 $("#q").oninput = () => { page = 0; render(true) };
-$("#checkAll").onclick = async () => { await api("/api/check_all",{}); toast("Checking all shows…"); poll() };
+$("#status").onclick = async () => { if(S && S.status.state === "checking") return; await api("/api/check_all",{}); toast("Checking all shows…"); poll() };
 $("#addBtn").onclick = openAdd;
 $("#recBtn").onclick = openRecommend;
 $("#setBtn").onclick = openSettings;
@@ -530,23 +565,29 @@ function cmp(a,b){
   if(!r) r = -(a.title||"").localeCompare(b.title||"");
   return desc ? -r : r;
 }
+function hideWatched(){ return $("#hidew").checked }
+function fullyWatched(){ return S.shows.filter(s => s.w && s.w.fully).length }
 function isFlat(){ const k=$("#sort").value; return k==="recent" || k==="added" || !$("#byseason").checked }
 function filtered(){
   const q = $("#q").value.trim().toLowerCase();
   let list = S.shows.slice();
   if(q) list = list.filter(s => [s.title,s.title_english,s.search_title,...(s.alt_titles||[])].some(t => (t||"").toLowerCase().includes(q)));
+  else if(hideWatched()) list = list.filter(s => !(s.w && s.w.fully));
   return list.sort(cmp);
 }
 
 /* ---------- cards ---------- */
+const TICK = `<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>`;
 function tagsHtml(s, extra){
-  const t = [];
+  const t = [], w = s.w || {};
+  if(w.fully) t.push(`<span class="tag watched">${TICK}Watched</span>`);
+  else if(w.caught && !isNew(s)) t.push('<span class="tag caught">Caught up</span>');
   if(isNew(s)) t.push('<span class="tag new">New ep</span>');
   else if(isAdded(s) && extra?.added) t.push('<span class="tag added">Added</span>');
   if(extra?.season) t.push(`<span class="tag">${esc(seasonLabel(s))}</span>`);
   if(s.paused) t.push('<span class="tag paused">Paused</span>');
   else if(s.download === false && !trackOnly()) t.push('<span class="tag listonly" title="Torrents are not downloaded for this show">List only</span>');
-  else if(s.dormant) t.push(`<span class="tag ${s.status==="Finished Airing"?"done":"break"}">${s.status==="Finished Airing"?"Finished":"On break"}</span>`);
+  else if(s.dormant && !w.fully) t.push(`<span class="tag ${s.status==="Finished Airing"?"done":"break"}">${s.status==="Finished Airing"?"Finished":"On break"}</span>`);
   if(s.needs_review) t.push('<span class="tag verify">Verify</span>');
   if(s.last_error) t.push(`<span class="tag err" title="${esc(s.last_error)}">Error</span>`);
   return t.join("");
@@ -562,7 +603,10 @@ function card(s, opts={}){
   const front = s.poster ? `style="background-image:url('${esc(s.poster)}')"` : `style="background:${tint}"`;
   const cur = epOf(s, s.last_episode);
   const total = (s.total_episodes && cur <= s.total_episodes) ? `<small> / ${s.total_episodes}</small>` : "";
-  return `<button type="button" class="dvd" data-id="${s.id}" aria-label="${esc(s.title)}, episode ${cur}">
+  const w = s.w || {}, wn = w.count || 0, wof = w.total || w.aired || 0;
+  const wtxt = w.fully ? "watched all" : wn ? `watched ${wn}${wof ? " of " + wof : ""}` : "";
+  const bar = wn && wof ? `<div class="wbar" title="Watched ${wn} of ${wof}"><i style="width:${Math.min(100, Math.round(wn / wof * 100))}%"></i></div>` : "";
+  return `<button type="button" class="dvd" data-id="${s.id}" aria-label="${esc(s.title)}, episode ${cur}${wtxt ? ", " + wtxt : ""}">
     <div class="dvd-case">
       <div class="dvd-shadow"></div>
       <div class="dvd-spine" data-spine="${s.id}" style="background:${spineCache[s.id] || spine}">
@@ -576,7 +620,7 @@ function card(s, opts={}){
         ${s.score ? `<span class="sc" title="AniList score"><b>★</b> ${s.score.toFixed(2)}</span>` : ""}
         <div class="bot"><div class="ht">${esc(s.title_english || s.title)}</div>
           <div class="epn"><small>EP </small>${cur}${total}</div>
-          <div class="sub">${esc(subLine(s, opts.mode))}</div></div>
+          <div class="sub">${esc(subLine(s, opts.mode))}</div>${bar}</div>
       </div>
     </div></button>`;
 }
@@ -622,7 +666,10 @@ function render(force){
   if(!list.length) html = `<div class="empty"><p>No titles match “${esc($("#q").value)}”.</p></div>`;
   else if(isFlat()) html = renderFlat(list);
   else html = renderSeasons(list);
+  const fw = $("#q").value.trim() ? 0 : fullyWatched();
+  if(fw && hideWatched()) html += `<div class="hidnote"><span>${fw} fully watched show${fw === 1 ? "" : "s"} hidden</span><button type="button" class="linkbtn" id="showWatched">Show them</button></div>`;
   main.innerHTML = html;
+  const sw = $("#showWatched"); if(sw) sw.onclick = () => { $("#hidew").checked = false; page = 0; savePrefs(); render(true) };
   main.querySelectorAll(".row").forEach(r => { const t=r.querySelector(".track"); if(t && scrolls[r.dataset.k]){ t.style.scrollBehavior="auto"; t.scrollLeft=scrolls[r.dataset.k]; t.style.scrollBehavior="" } });
   main.querySelectorAll("[data-id]").forEach(c => c.addEventListener("click", e => { if(!e.target.closest("[data-watch]")) openShow(c.dataset.id) }));
   main.querySelectorAll("[data-watch]").forEach(b => b.onclick = e => { e.stopPropagation(); play(b.dataset.watch, b.dataset.ep) });
@@ -858,7 +905,7 @@ function heroPaint(){
 function renderStatus(){
   const st = S.status, el = $("#status");
   el.className = "status" + (st.state==="checking" ? " busy" : "");
-  el.innerHTML = `<span class="dot"></span>` + (st.state==="checking" ? `Checking${st.current ? " "+esc(st.current) : ""}…` : `Last check ${ago(st.last_run)} · next ${until(st.next_run)}`);
+  el.innerHTML = `<span class="dot"></span>` + (st.state==="checking" ? `Checking${st.current ? " "+esc(st.current) : ""}…` : `Last check ${ago(st.last_run)} · next ${until(st.next_run)}<span class="rf" aria-hidden="true">⟳</span>`);
   const unseen = S.activity.filter(a => a.seq>seenAct && (a.level!=="info" || /sent to torrent app|is out/.test(a.msg))).length;
   const b = $("#actCount"); b.hidden = !unseen; b.textContent = unseen;
   if($("#activity").classList.contains("open")){ renderActivity(); markSeen() }
@@ -885,7 +932,7 @@ function play(id, ep){ const s = S.shows.find(x => x.id === id); return hasLocal
 function popMenu(anchor, items){
   closeMenu();
   const m = document.createElement("div"); m.className = "pmenu"; m.setAttribute("role", "menu");
-  m.innerHTML = items.map((it, i) => `<button type="button" role="menuitem" data-i="${i}" ${it.disabled ? "disabled" : ""}>${it.label}</button>`).join("");
+  m.innerHTML = items.map((it, i) => it.sep ? `<div class="sep" role="separator"></div>` : `<button type="button" role="menuitem" data-i="${i}" ${it.disabled ? "disabled" : ""}>${it.label}</button>`).join("");
   document.body.appendChild(m);
   const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
@@ -905,6 +952,37 @@ const PLAY16 = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentCol
 const FOLDER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>';
 const GLOBE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>';
 let SVC = {};  // site -> {icon, color}, from /api/stream_services
+const TICK16 = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>`;
+const TICKS16 = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12l5 5L18 6M9 17l2 2L22 8"/></svg>`;
+const UNDO16 = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg>`;
+function alPushing(){ return S.anilist && S.anilist.connected && S.anilist.push }
+async function markWatched(s, body, msg){
+  try{
+    const r = await api(`/api/shows/${s.id}/watched`, body);
+    s.watched = r.watched; s.w = r.w;
+    const live = S.shows.find(x => x.id === s.id); if(live){ live.watched = r.watched; live.w = r.w }
+    if(openId === s.id){ renderEpisodes(s); renderWProg(s); setPlayBtn(s) }
+    render(true);
+    toast(msg + (r.changed && alPushing() ? " · updating AniList" : ""));
+  }catch(e){ toast(e.message) }
+}
+// the show page's big Play button: the first episode you haven't watched (once you've marked some), else the latest
+function playTarget(s){ const nu = nextUnwatched(s); return nu ? nu + (+s.watch_offset || 0) : (s.last_episode || 1) }
+function setPlayBtn(s){ const b = $("#e_watch"); if(!b) return; const ep = playTarget(s);
+  b.innerHTML = `${PLAY} ${playLabel(s, ep)}`; b.onclick = () => play(s.id, ep) }
+function nextUnwatched(s){ const w = s.w || {}; return w.upto && w.upto < w.aired ? w.upto + 1 : null }
+function renderWProg(s){
+  const box = $("#e_wprog"); if(!box) return;
+  const w = s.w || {}, of = w.total || w.aired || 0, all = w.aired && w.upto >= w.aired;
+  if(!w.aired){ box.hidden = true; return }
+  box.hidden = false;
+  box.innerHTML = `<div class="wtop"><b>${w.fully ? `Watched all ${of}` : w.count ? `Watched ${w.count} of ${of}` : "Not watched yet"}</b>
+      <span>${S.anilist && S.anilist.connected ? (S.anilist.push ? "In sync with AniList" : "AniList connected · not sending progress") : w.count ? "On this PC" : ""}</span></div>
+    ${w.count ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${w.count}" aria-label="Episodes watched"><i style="width:${of ? Math.min(100, Math.round(w.count / of * 100)) : 0}%"></i></div>` : ""}
+    <button type="button" class="mini" id="e_markall">${all ? `${UNDO16} Mark all unwatched` : `${TICK16} Mark all${w.aired < (w.total || 0) ? " aired" : ""} watched`}</button>`;
+  $("#e_markall").onclick = () => all ? markWatched(s, {all: true, on: false}, "All episodes marked unwatched")
+                                      : markWatched(s, {all: true}, `All ${w.aired} aired episodes marked watched`);
+}
 function svcLogo(site){ const v = SVC[site] || {};
   return `<span class="lg" style="background:${esc(/^#[0-9a-f]{3,8}$/i.test(v.color||"") ? v.color : "#6f6458")}">${/^https:\/\//.test(v.icon||"") ? `<img src="${esc(v.icon)}" alt="">` : esc(site.slice(0,1))}</span>` }
 async function loadSvcInfo(){ try{ const r = await api("/api/stream_services", {}); SVC = {}; r.services.forEach(x => SVC[x.site] = x); return r }catch(e){ return null } }
@@ -959,27 +1037,29 @@ function renderEpisodes(s, focusEp){
   const chips = [];
   if(long) for(let a = 1; a <= d.count; a += d.range){ const b = Math.min(a + d.range - 1, d.count);
     chips.push(`<button type="button" class="rchip" data-lo="${a}" aria-pressed="${a===d.lo}">${a}–${b}</button>`) }
+  const W = new Set(s.watched || []);
   const tile = e => {
-    const up = !e.aired, next = up && e.n === d.next_ep, latest = !up && e.n === d.aired;
+    const up = !e.aired, next = up && e.n === d.next_ep, latest = !up && e.n === d.aired, seen = !up && W.has(e.n);
     const dot = up ? "up" : e.downloaded ? "dl" : latest ? "new" : "none";
     const date = up ? (next ? "Airs " + futureDate(d.next_at) : (e.at ? futureDate(e.at) : "Not aired yet"))
-                    : (latest ? "New" + (e.at ? " · " + epDate(e.at) : "") : epDate(e.at) || "Aired");
-    const cls = "ept" + (up ? " up" : "") + (next ? " next" : "") + (latest ? " latest" : "") + (cards ? " card" : "");
-    const aria = up ? `Episode ${e.n}, ${date}` : `Episode ${e.n}${e.local ? ", on your PC" : e.downloaded ? ", downloaded" : ""}`;
+                    : seen ? "Watched" : (latest ? "New" + (e.at ? " · " + epDate(e.at) : "") : epDate(e.at) || "Aired");
+    const cls = "ept" + (up ? " up" : "") + (next ? " next" : "") + (latest ? " latest" : "") + (seen ? " seen" : "") + (cards ? " card" : "");
+    const aria = up ? `Episode ${e.n}, ${date}` : `Episode ${e.n}${seen ? ", watched" : ""}${e.local ? ", on your PC" : e.downloaded ? ", downloaded" : ""}`;
+    const wk = seen ? `<svg class="wk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>` : "";
     const pc = e.local ? `<span class="pc" title="This episode's file is on your PC">On PC</span>` : "";
     const thumb = cards && !up && /^https:\/\//.test(e.thumb||"") ? ` style="background-image:url('${esc(e.thumb)}')"` : "";
     if(cards) return `<button type="button" class="${cls}" data-ep="${e.n}" data-up="${up?1:""}" aria-label="${esc(aria)}">
-      <span class="th"${thumb}><span class="no">EP ${e.n}</span><i class="dot ${dot}"></i>${pc}${up?"":`<span class="pl">${PLAY}</span>`}</span>
+      <span class="th"${thumb}><span class="no">EP ${e.n}</span><i class="dot ${dot}"></i>${pc}${wk}${up?"":`<span class="pl">${PLAY}</span>`}</span>
       <span class="tx"><span class="nm">${esc(up ? (next ? "Next episode" : "Not aired yet") : (e.name || "Episode "+e.n))}</span><span class="d">${esc(date)}</span></span></button>`;
     return `<button type="button" class="${cls}" data-ep="${e.n}" data-up="${up?1:""}" aria-label="${esc(aria)}">
-      <span class="n"><b>${e.n}</b><i class="dot ${dot}"></i>${pc}</span><span class="d">${esc(date)}</span>${up?"":`<span class="pl">${PLAY}</span>`}</button>`;
+      <span class="n"><b>${e.n}</b>${wk}<i class="dot ${dot}"></i>${pc}</span><span class="d">${esc(date)}</span>${up?"":`<span class="pl">${PLAY}</span>`}</button>`;
   };
   panel.innerHTML = `
     ${long ? `<div class="eptools"><div class="rng">${chips.join("")}</div>
       <label class="goto">Go to ep <input type="number" id="ep_go" min="1" max="${d.count}" placeholder="${Math.max(1, d.aired - 50)}"></label>
       <button type="button" class="rchip" id="ep_ord">${epView.desc ? "Newest first ↓" : "Oldest first ↑"}</button></div>` : ""}
-    <div class="eplegend"><span><i class="dot dl"></i>Downloaded</span>${d.eps.some(e => e.local) ? `<span><span class="pc">On PC</span>File on your PC</span>` : ""}<span><i class="dot new"></i>Latest out</span><span><i class="dot up"></i>Not aired yet</span>
-      <span class="grow"></span><span>${!s.can_watch ? "Set a watch link in Settings to stream episodes" : wantNames && !d.has_names ? (d.tmdb_key ? "No episode names on AniList or TMDB for this show" : "No episode names on AniList — add a TMDB key in Settings for newer shows") : !wantNames ? "Spoiler-free: numbers and dates only" : d.names_source === "TMDB" ? "Names & stills from TMDB · click an episode to watch it" : "Click an episode to watch it"}</span></div>
+    <div class="eplegend"><span><svg class="wk" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="3" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Watched</span><span><i class="dot dl"></i>Downloaded</span>${d.eps.some(e => e.local) ? `<span><span class="pc">On PC</span>File on your PC</span>` : ""}<span><i class="dot new"></i>Latest out</span><span><i class="dot up"></i>Not aired yet</span>
+      <span class="grow"></span><span>${!s.can_watch ? "Set a watch link in Settings to stream episodes" : wantNames && !d.has_names ? (d.tmdb_key ? "No episode names on AniList or TMDB for this show" : "No episode names on AniList — add a TMDB key in Settings for newer shows") : !wantNames ? "Spoiler-free: numbers and dates only" : d.names_source === "TMDB" ? "Names & stills from TMDB · click an episode to play it or mark it watched" : "Click an episode to play it or mark it watched"}</span></div>
     <div class="epgrid${cards ? " cards" : ""}">${eps.map(tile).join("")}</div>`;
   panel.querySelectorAll(".rchip[data-lo]").forEach(b => b.onclick = () => loadEpisodes(s, +b.dataset.lo));
   if($("#ep_ord")) $("#ep_ord").onclick = () => { epView.desc = !epView.desc; renderEpisodes(s) };
@@ -1000,10 +1080,15 @@ function renderEpisodes(s, focusEp){
     else if(svcs.length > 1) plays.push({label: `${GLOBE} Play from… <span style="margin-left:auto;color:var(--fg3)">›</span>`, keep: true, run: () => popMenu(b, [
       ...svcs.map(x => ({label: `${svcLogo(x)} ${esc(x)}`, run: () => streamOpen(s.id, x, n)})),
       {label: `<span class="back">‹ Back</span>`, keep: true, run: () => b.click()}])});
-    if(!plays.length) return toast("Set a watch link in Settings › Watch links, or switch on a streaming service");
     const items = plays.slice();
     if(e && e.local) items.push({label: `${FOLDER} Show in folder`, run: () => api("/api/reveal", {id: s.id, ep: rel}).catch(er => toast(er.message))});
-    if(items.length === 1) return items[0].run();
+    if(items.length) items.push({sep: true});
+    if(W.has(n)) items.push({label: `${UNDO16} Mark as unwatched`, run: () => markWatched(s, {eps: [n], on: false}, `Episode ${n} marked unwatched`)});
+    else {
+      items.push({label: `${TICK16} Mark as watched`, run: () => markWatched(s, {eps: [n]}, `Episode ${n} marked watched`)});
+      let upto = 0; while(W.has(upto + 1)) upto++;
+      if(n > upto + 1) items.push({label: `${TICKS16} Mark watched up to ep ${n}`, run: () => markWatched(s, {upto: n}, `Episodes 1–${n} marked watched`)});
+    }
     popMenu(b, items);
   });
   if(focusEp) focusTile(focusEp);
@@ -1160,7 +1245,7 @@ function openShow(id){
   const s = S.shows.find(x => x.id===id); if(!s) return;
   openId = id;
   const alts = [...new Set([s.search_title, s.title, s.title_english, ...(s.alt_titles||[])].filter(Boolean))];
-  const ep = s.last_episode || 1, art = s.banner || s.poster || "";
+  const ep = playTarget(s), art = s.banner || s.poster || "";
   $("#modal").setAttribute("aria-label", (s.title_english || s.title) + " details");
   $("#modal").innerHTML = `
   ${art ? `<div class="mback" style="background-image:url('${esc(art)}')"></div><div class="mfade"></div>` : ""}
@@ -1170,7 +1255,8 @@ function openShow(id){
     <div class="poster" style="${s.poster ? `background-image:url('${esc(s.poster)}')` : ""}"></div>
     <div class="txt"><h2>${esc(s.title_english || s.title)}</h2><div class="sub">${esc(s.title_english && s.title !== s.title_english ? s.title : "")}</div>
       <div class="facts"><span class="score ${s.score?"":"none"}">${s.score?"★ "+s.score.toFixed(2):"No score"}</span>${premiereLabel(s)?`<span>Premiered ${esc(premiereLabel(s))}</span>`:""}<span>${esc(s.status||"")}</span>${s.total_episodes?`<span>${s.total_episodes} eps</span>`:""}${nextText(s)?`<span style="color:var(--blue)">${esc(nextText(s))}</span>`:""}</div>
-      <div class="alsoon" id="e_also" hidden></div></div>
+      <div class="alsoon" id="e_also" hidden></div>
+      <div class="wprog" id="e_wprog" hidden></div></div>
     ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
   </div>
   <div class="mtabs" role="tablist">
@@ -1225,7 +1311,8 @@ function openShow(id){
   epView = {id, lo:null, desc:null, data:null};
   loadEpisodes(s, null);
   const err = $("#e_err");
-  if($("#e_watch")) $("#e_watch").onclick = () => play(id, ep);
+  setPlayBtn(s);
+  renderWProg(s);
   if($("#e_dl")) $("#e_dl").onclick = async () => {
     const b = $("#e_dl"), on = b.getAttribute("aria-checked") !== "true";
     b.setAttribute("aria-checked", on); b.querySelector("small").textContent = on ? "(new episodes go to your torrent app)" : "(off — list only)";
@@ -1347,6 +1434,7 @@ function renderSettings(){
   const none = st.download_method === "none";
   const defName = st.download_method==="magnet" ? H.magnet : H.torrent;
   $("#setContent").innerHTML = `
+  <div class="sec"><h3>AniList account</h3><div id="s_al"><div class="hint">Loading…</div></div></div>
   <div class="sec"><h3>Open torrents with</h3>
     <label class="f"><span hidden>Torrent app</span><select id="s_open">
       <option value="" ${!none && !st.open_with ? "selected":""}>Windows default${defName ? " ("+esc(defName)+")" : ""}</option>
@@ -1418,7 +1506,7 @@ function renderSettings(){
     else { draft.settings.open_with = sel.value; if(draft.settings.download_method==="none") draft.settings.download_method = "torrent" }
     readSettingsForm(); renderSettings();
   };
-  renderSites(); renderGroups(); renderStreamSettings(true);
+  renderSites(); renderGroups(); renderStreamSettings(true); renderAniList(true);
   $("#s_libadd").onclick = async () => { readSettingsForm();
     try{ const r = await api("/api/pick_folder", {}); if(r.path){ draft.settings.library_dirs = r.library_dirs; S.settings.library_dirs = r.library_dirs; renderSettings(); setTimeout(libStatRefresh, 1500) } }
     catch(e){ toast(e.message) } };
@@ -1435,6 +1523,75 @@ function renderSettings(){
   $("#s_import").onclick = async () => { try{ const r = await api("/api/import",{}); if(r.imported!==undefined) toast(`Imported ${r.imported} show(s)`); poll() }catch(e){ toast(e.message) } };
 }
 let svMine = true, svData = null, svStatus = {};
+let alStat = null, alTimer = null;
+const AL_LOGO = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.4 3 0 21h5l1.1-3.3h6.8L14 21h5L12.6 3zm1 10.7 2.1-6.4 2.1 6.4zM17 3v18h4.7l.3-.1V8.3c0-.5.3-.9.8-.9H24V3z"/></svg>`;
+async function renderAniList(reload){
+  const box = $("#s_al"); if(!box) return;
+  if(reload || !alStat){ try{ alStat = await api("/api/anilist/status", {}) }catch(e){ box.innerHTML = `<div class="hint">${esc(e.message)}</div>`; return } }
+  const a = alStat, st = draft.settings;
+  clearTimeout(alTimer);
+  if(a.connecting) alTimer = setTimeout(() => $("#settings").classList.contains("open") && renderAniList(true), 1500);
+  if(!a.connected){
+    box.innerHTML = `<p class="hint" style="margin-top:0">Connect your AniList account to keep what you've watched in step with your AniList profile. Optional: watched marks work without it, on this PC only.</p>
+      ${a.built_in ? "" : `<label class="f">AniList API client ID<input id="s_alid" inputmode="numeric" value="${esc(st.anilist_client_id || "")}" placeholder="e.g. 12345">
+        <span class="hint">Once only: on anilist.co go to Settings › Developer › Create new client, name it “Anime Watcher”, set the redirect URL to <b>https://anilist.co/api/v2/oauth/pin</b>, save, and paste its Client ID here. It's not a password; the secret isn't needed.</span></label>`}
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
+        <button type="button" class="albtn" id="s_alconnect" ${a.connecting ? "disabled" : ""}>${AL_LOGO}${a.connecting ? "Waiting for AniList…" : "Connect AniList"}</button>
+        <span class="hint" style="margin:0">${a.connecting ? "Sign in and approve in the AniList window" : esc(a.error || a.message || "Opens AniList's own sign-in page; the app never sees your password")}</span></div>`;
+    $("#s_alconnect").onclick = async () => {
+      const cid = $("#s_alid") ? $("#s_alid").value.trim() : "";
+      if($("#s_alid")) st.anilist_client_id = cid;
+      try{ alStat = await api("/api/anilist/connect", cid ? {client_id: cid} : {}); renderAniList() }catch(e){ toast(e.message) }
+    };
+    return;
+  }
+  const u = a.user || {};
+  box.innerHTML = `<div class="alcard">
+      <span class="av" ${u.avatar && /^https:\/\//.test(u.avatar) ? `style="background-image:url('${esc(u.avatar)}')"` : ""}></span>
+      <span class="who"><b>Connected as ${esc(u.name || "?")}</b>
+        <small class="${a.error ? "err" : ""}">${esc(a.error || (a.sync_at ? `Synced ${ago(a.sync_at)}${a.sync_text ? " · " + a.sync_text : ""}` : "Not synced yet"))}</small></span>
+      <button type="button" class="mini" id="s_alsync">⟳ Sync now</button>
+      <button type="button" class="mini" id="s_aldis">Disconnect</button></div>
+    <div class="alsw" style="margin-top:10px">
+      <div class="svrow"><button type="button" class="sw" role="switch" id="s_alpush" aria-checked="${st.anilist_push !== false}" aria-label="Send my watched episodes to AniList"><span class="knob"></span></button>
+        <span class="nm"><b>Send my watched episodes to AniList</b><small>Updates your progress, and marks finished shows Completed</small></span></div>
+      <div class="svrow"><button type="button" class="sw" role="switch" id="s_alpull" aria-checked="${st.anilist_pull !== false}" aria-label="Bring in progress from AniList"><span class="knob"></span></button>
+        <span class="nm"><b>Bring in progress from AniList</b><small>Episodes you watched elsewhere get marked watched here</small></span></div></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <button type="button" class="btn" id="s_alimport">Add shows from my AniList list…</button>
+      <span class="hint" style="margin:0">Shows you're Watching or Planning that aren't here yet</span></div>`;
+  $("#s_alsync").onclick = async () => { $("#s_alsync").disabled = true; try{ alStat = await api("/api/anilist/sync", {}); renderAniList(); poll() }catch(e){ toast(e.message) } };
+  $("#s_aldis").onclick = async () => { try{ alStat = await api("/api/anilist/disconnect", {}); renderAniList(); toast("Disconnected. Your watched marks stay on this PC."); poll() }catch(e){ toast(e.message) } };
+  $("#s_alpush").onclick = () => { st.anilist_push = st.anilist_push === false; renderAniList() };
+  $("#s_alpull").onclick = () => { st.anilist_pull = st.anilist_pull === false; renderAniList() };
+  $("#s_alimport").onclick = openAniListImport;
+}
+async function openAniListImport(){
+  $("#settings").classList.remove("open");
+  openId = null;
+  $("#modal").setAttribute("aria-label", "Add shows from AniList");
+  $("#modal").innerHTML = `<button class="close" onclick="closeModal()" aria-label="Close">✕</button>
+    <div style="padding:26px 30px"><h2 style="margin:0 0 6px">Add shows from your AniList list</h2>
+    <p class="hint" style="margin:0">Shows on your list that aren't in the app yet. They're added as list only (no torrent downloads; switch that on per show), with your AniList progress as watched.</p>
+    <div id="imp"><div class="hint" style="padding:16px 0">Loading your list…</div></div></div>`;
+  $("#ov").classList.add("open");
+  let r;
+  try{ r = await api("/api/anilist/list", {}) }catch(e){ $("#imp").innerHTML = `<div class="err">${esc(e.message)}</div>`; return }
+  const L = {CURRENT: "Watching", PLANNING: "Planning", PAUSED: "Paused", REPEATING: "Rewatching"};
+  if(!r.entries.length){ $("#imp").innerHTML = `<p class="hint" style="padding:16px 0">Everything on your AniList list is already here.</p>`; return }
+  $("#imp").innerHTML = `<div class="implist">${r.entries.map(e => `<label class="improw"><input type="checkbox" value="${e.id}" ${e.status === "CURRENT" ? "checked" : ""}>
+      ${e.cover && /^https:\/\//.test(e.cover) ? `<img src="${esc(e.cover)}" alt="">` : `<span class="ph"></span>`}
+      <span class="nm"><b>${esc(e.title)}</b><small>${esc([L[e.status] || e.status, e.progress ? `watched ${e.progress}${e.episodes ? " of " + e.episodes : ""}` : "", e.season, e.format].filter(Boolean).join(" · "))}</small></span></label>`).join("")}</div>
+    <div class="bar"><button class="btn red" id="imp_add">Add selected</button><span class="hint" id="imp_n" style="margin:0"></span></div>`;
+  const count = () => { const n = $("#imp").querySelectorAll("input:checked").length; $("#imp_n").textContent = `${n} selected`; $("#imp_add").disabled = !n };
+  $("#imp").querySelectorAll("input").forEach(i => i.onchange = count); count();
+  $("#imp_add").onclick = async () => {
+    const ids = [...$("#imp").querySelectorAll("input:checked")].map(i => +i.value);
+    $("#imp_add").disabled = true; $("#imp_add").textContent = "Adding…";
+    try{ const a = await api("/api/anilist/import", {ids}); closeModal(); toast(`Added ${a.added.length} show${a.added.length === 1 ? "" : "s"} from AniList`); poll() }
+    catch(e){ toast(e.message); $("#imp_add").disabled = false; $("#imp_add").textContent = "Add selected" }
+  };
+}
 async function renderStreamSettings(reload){
   const box = $("#s_stream"); if(!box) return;
   if(reload || !svData){ svData = await loadSvcInfo();
@@ -1510,6 +1667,7 @@ function readSettingsForm(){
   st.watch_open_in = document.querySelector('input[name="s_win"]:checked').value;
   st.adblock = $("#s_adblock").checked;
   st.tmdb_api_key = $("#s_tmdb").value.trim();
+  if($("#s_alid")) st.anilist_client_id = $("#s_alid").value.trim();
   st.resolution = $("#s_res").value.trim();
   st.skip_batches = $("#s_batch").checked;
   st.prefer_tokens = list($("#s_pref").value); st.avoid_tokens = list($("#s_avoid").value);
