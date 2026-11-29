@@ -1736,7 +1736,10 @@ class Watcher(threading.Thread):
                     show["last_download_at"] = time.time()
                 show.setdefault("history", []).insert(0, {"ep": fmt_ep(ep), "title": item["title"],
                                                           "site": item.get("site"), "at": time.time(),
-                                                          **({"tracked": True} if how == "tracked" else {})})
+                                                          # kept so it can be added by hand later
+                                                          **({"tracked": True, "magnet": item.get("magnet") or "",
+                                                              "torrent_url": item.get("torrent_url") or ""}
+                                                             if how == "tracked" else {})})
                 del show["history"][50:]
                 STORE.save()
             epl = fmt_ep(ep) if not float(show.get("watch_offset") or 0) else \
@@ -2864,6 +2867,44 @@ class Api(BaseHTTPRequestHandler):
             auto_watch_offset(show)
             threading.Thread(target=lambda: (ensure_poster(show), ensure_banner(show)), daemon=True).start()
             return show
+        if action == "add_torrent":  # send a release that was only found (list only at the time) to the torrent app
+            if not wants_download(show):
+                raise ApiError("Turn on Download torrents for this show first")
+            title = str(b.get("title") or "")
+            h = next((x for x in show.get("history") or [] if x.get("tracked") and x.get("title") == title), None)
+            if not h:
+                raise ApiError("That release isn't in this show's list any more")
+            item = {"title": title, "magnet": h.get("magnet") or "", "torrent_url": h.get("torrent_url") or ""}
+            if not re.match(r"magnet:", item["magnet"]):
+                item["magnet"] = ""
+            if not re.match(r"https?://", item["torrent_url"], re.I):
+                item["torrent_url"] = ""
+            if not (item["magnet"] or item["torrent_url"]):  # found before links were kept: look it up again
+                for site in [x for x in STORE.data["sites"] if x.get("enabled", True)]:
+                    if h.get("site") and site.get("name") != h["site"]:
+                        continue
+                    try:
+                        hit = next((x for x in search_site(site, title) if x["title"] == title), None)
+                    except Exception as e:
+                        log.warning(f"Looking up {title}: {e}")
+                        hit = None
+                    if hit:
+                        item = hit
+                        break
+                else:
+                    raise ApiError(f"Couldn't find this release on {h.get('site') or 'the torrent sites'} any more")
+            try:
+                how = hand_off(item, show)
+            except Exception as e:
+                raise ApiError(f"Couldn't open the torrent: {e}")
+            with STORE.lock:
+                for k in ("tracked", "magnet", "torrent_url"):
+                    h.pop(k, None)
+                h["added_at"] = time.time()
+                show["last_download_at"] = time.time()
+                STORE.save()
+            activity(f"{show.get('title')}: sent {title} to torrent app ({how})", show_id=show["id"])
+            return {"ok": True, "how": how, "history": show.get("history") or []}
         if action == "watched":
             on = b.get("on", True) is not False
             if b.get("all"):

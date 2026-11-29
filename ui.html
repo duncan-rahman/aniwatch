@@ -198,7 +198,8 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--panel2);color:var(--mut);margin-left:6px;vertical-align:1px}
 .hist{margin-top:18px}
 .mside{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none;padding-bottom:6px}
-.mside .sw{font-size:13px}
+.mswitches{margin-left:auto;display:flex;align-items:center;gap:24px}
+.mswitches .sw{margin-left:0}
 .linkbtn{background:none;border:0;padding:4px 2px;font:inherit;font-size:12.5px;color:var(--fg3);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .linkbtn:hover,.linkbtn:focus-visible{color:var(--red,#b04a2e)}
 .tst{font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;letter-spacing:.04em;text-transform:uppercase;line-height:16px;white-space:nowrap;border:1px solid var(--border);color:var(--fg3);background:var(--panel2)}
@@ -484,12 +485,22 @@ function downloadsHtml(s){
     }
     covered.add(+h.ep);
     const here = isLocal(h.ep);
-    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : sentPill(h)}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : ""}</div>`;
+    const add = !here && h.tracked && torrentsOn(s) ? `<button class="mini" data-tadd="${esc(h.title)}" aria-label="Send episode ${h.ep} to your torrent app" title="Send this release to your torrent app">+&nbsp;Add</button>` : "";
+    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : sentPill(h)}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : add}</div>`;
   });
   const extra = Object.keys(lf).map(Number).filter(ep => !covered.has(ep)).sort((a, b) => b - a)
     .map(ep => `<div class="hrow"><b>ep ${ep}</b><span class="tt" title="${esc(lf[String(ep)].name)}">${esc(lf[String(ep)].name)}</span>${pcPill}<span>${ago(lf[String(ep)].at)}</span>${playBtn(ep)}</div>`);
   return extra.concat(rows).join("") || '<div class="hint">None yet.</div>';
 }
+function bindHist(s){ const box = $("#e_hist"), id = s.id; if(!box) return;
+  box.querySelectorAll("[data-lplay]").forEach(b => b.onclick = () => playFile(id, +b.dataset.lplay));
+  box.querySelectorAll("[data-lreveal]").forEach(b => b.onclick = () => api("/api/reveal", {id, ep: +b.dataset.lreveal}).catch(er => toast(er.message)));
+  box.querySelectorAll("[data-tadd]").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "Adding…";
+    try{ const r = await api(`/api/shows/${id}/add_torrent`, {title: b.dataset.tadd});
+      s.history = r.history; box.innerHTML = downloadsHtml(s); bindHist(s); toast("Sent to your torrent app") }
+    catch(e){ toast(e.message); b.disabled = false; b.innerHTML = "+&nbsp;Add" }
+  }) }
 function ago(ts){ if(!ts) return "never"; const s=now()-ts; if(s<60) return "just now"; if(s<3600) return Math.floor(s/60)+"m ago"; if(s<DAY) return Math.floor(s/3600)+"h ago"; return Math.floor(s/DAY)+"d ago" }
 function until(ts){ const s=ts-now(); if(s<=60) return "in <1m"; if(s<3600) return "in "+Math.round(s/60)+"m"; return "in "+(s/3600).toFixed(1)+"h" }
 function hash(str){ let h=0; for(const c of String(str)) h=(h*31+c.charCodeAt(0))|0; return Math.abs(h) }
@@ -1281,14 +1292,16 @@ function openShow(id){
       <div class="wprog" id="e_wprog" hidden></div></div>
     <div class="mside">
       ${canPlay(s, ep) ? `<button class="btn red big" id="e_watch">${PLAY} ${playLabel(s, ep)}</button>` : ""}
-      ${trackOnly() ? "" : `<button type="button" class="sw" id="e_dl" role="switch" aria-checked="${s.download===false?"false":"true"}" title="When on, new episodes of this show are sent to your torrent app"><span class="knob"></span>Download torrents</button>`}
       <button type="button" class="linkbtn" id="e_del">Remove show</button>
     </div>
   </div>
   <div class="mtabs" role="tablist">
     <button type="button" role="tab" id="t_eps" aria-selected="true" aria-controls="epPanel">Episodes <span id="t_epsn"></span></button>
     <button type="button" role="tab" id="t_about" aria-selected="false" aria-controls="aboutPanel"${torrentsOn(s) ? "" : " hidden"}>About &amp; tracking</button>
-    <button type="button" class="sw" id="e_names" role="switch" aria-checked="${S.settings.show_episode_names?"true":"false"}"><span class="knob"></span>Show episode names &amp; stills <small>(may spoil)</small></button>
+    <div class="mswitches">
+      ${trackOnly() ? "" : `<button type="button" class="sw" id="e_dl" role="switch" aria-checked="${s.download===false?"false":"true"}" title="When on, new episodes of this show are sent to your torrent app"><span class="knob"></span>Download torrents</button>`}
+      <button type="button" class="sw" id="e_names" role="switch" aria-checked="${S.settings.show_episode_names?"true":"false"}"><span class="knob"></span>Show episode names &amp; stills <small>(may spoil)</small></button>
+    </div>
   </div>
   <div class="mbody" id="epPanel" role="tabpanel"><div class="epmsg">Loading episodes…</div></div>
   <div class="mbody" id="aboutPanel" role="tabpanel" hidden>
@@ -1342,8 +1355,7 @@ function openShow(id){
     catch(e){ b.setAttribute("aria-checked", !on); showTab(!on); toast(e.message) }
   };
   if($("#e_showpage")) $("#e_showpage").onclick = () => watch(id, null);
-  $("#modal").querySelectorAll("[data-lplay]").forEach(b => b.onclick = () => playFile(id, +b.dataset.lplay));
-  $("#modal").querySelectorAll("[data-lreveal]").forEach(b => b.onclick = () => api("/api/reveal", {id, ep: +b.dataset.lreveal}).catch(er => toast(er.message)));
+  bindHist(s);
   $("#e_test").onclick = () => runPreview($("#e_test"), $("#e_prev"), {btn: $("#e_test"), titleEl: $("#e_title"), groupEl: $("#e_group"), titles: alts, showId: id});
   $("#e_check").onclick = async () => { await api(`/api/shows/${id}/check`,{}); toast("Checking "+s.title+"…") };
   if($("#e_open")) $("#e_open").onclick = () => api("/api/open",{target:s.mal_url});

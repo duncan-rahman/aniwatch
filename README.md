@@ -106,7 +106,7 @@ Sign in once from **Settings → Streaming services** or in the watch window. Wh
 
 ### Per-show options
 
-In a show's header, **Download torrents** switches torrent downloads on or off for that show, and **Remove show** stops tracking it. With downloads off (list only), the show just has its episode list; the **About & tracking** tab only appears when downloads are on.
+Next to a show's tabs, **Download torrents** switches torrent downloads on or off for that show; **Remove show** (under the Play button) stops tracking it. With downloads off (list only), the show just has its episode list; the **About & tracking** tab only appears when downloads are on.
 
 **About & tracking** changes these for that show only:
 
@@ -116,7 +116,7 @@ In a show's header, **Download torrents** switches torrent downloads on or off f
 - the watch episode offset for releases that count across seasons
 - **Pause tracking**
 
-Below them, **Available torrents** lists the releases found for the show. Each is marked **Not added** (seen on the torrent site but not sent to your torrent app), **Added** (sent, but not in your library folders yet) or **Downloaded** (the file is on your PC), with **Play** and **Go to file** for downloaded episodes.
+Below them, **Available torrents** lists the releases found for the show. Each is marked **Not added** (seen on the torrent site but not sent to your torrent app), **Added** (sent, but not in your library folders yet) or **Downloaded** (the file is on your PC), with **Play** and **Go to file** for downloaded episodes, and **+ Add** to send a release that wasn't added (for example one found while the show was list only) to your torrent app.
 
 ## Data
 
