@@ -180,7 +180,7 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .preview{margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:5px;max-height:200px;overflow:auto;font-size:12px;display:none}
 .preview.on{display:block}
 .preview div{padding:5px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px}
-.preview div b{color:var(--green);min-width:52px}
+.preview div b{color:var(--green);min-width:52px;white-space:nowrap}
 .preview .pvrow{align-items:center}
 .preview .pvrow .tt{flex:1;min-width:0}
 .preview .mini{min-height:26px;font-size:12px}
@@ -210,7 +210,8 @@ label.f input,label.f select,.inp{background:#fff;border:1px solid var(--border)
 .tst.added{color:#2f5d73;background:#e2edf2;border-color:#b6cfdb}
 .hist h3{font-size:14px;margin:0 0 6px;color:var(--fg2)}
 .hrow{font-size:12.5px;color:var(--fg3);padding:4px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
-.hrow b{color:var(--fg);min-width:64px}
+.hrow b{color:var(--fg);min-width:64px;white-space:nowrap}
+.rel{font-weight:500;font-size:11px;color:var(--mut);margin-left:5px}
 .hrow .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .err{color:#a8372a;font-size:13px;margin-top:8px;min-height:1em}
 /* details tabs + episode list */
@@ -495,10 +496,10 @@ function downloadsHtml(s){
     covered.add(+h.ep);
     const here = isLocal(h.ep);
     const add = !here && h.tracked && torrentsOn(s) ? `<button class="mini" data-tadd="${esc(h.title)}" aria-label="Send episode ${h.ep} to your torrent app" title="Send this release to your torrent app">+&nbsp;Add</button>` : "";
-    return `<div class="hrow"><b>ep ${h.ep}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : sentPill(h)}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : add}${appBtn(h)}${siteBtn(h)}</div>`;
+    return `<div class="hrow"><b>${epLabel(s, h.ep)}</b><span class="tt">${esc(h.title)}</span>${here ? pcPill : sentPill(h)}<span>${ago(h.at)}</span>${here ? playBtn(h.ep) : add}${appBtn(h)}${siteBtn(h)}</div>`;
   });
   const extra = Object.keys(lf).map(Number).filter(ep => !covered.has(ep)).sort((a, b) => b - a)
-    .map(ep => `<div class="hrow"><b>ep ${ep}</b><span class="tt" title="${esc(lf[String(ep)].name)}">${esc(lf[String(ep)].name)}</span>${pcPill}<span>${ago(lf[String(ep)].at)}</span>${playBtn(ep)}</div>`);
+    .map(ep => `<div class="hrow"><b>${epLabel(s, ep)}</b><span class="tt" title="${esc(lf[String(ep)].name)}">${esc(lf[String(ep)].name)}</span>${pcPill}<span>${ago(lf[String(ep)].at)}</span>${playBtn(ep)}</div>`);
   return extra.concat(rows).join("") || '<div class="hint">None yet.</div>';
 }
 function canView(site, page){ return !!page || (S.sites || []).some(x => x.name === site && (x.type || "nyaa") === "nyaa") }
@@ -524,6 +525,9 @@ function tintOf(s){ return TINTS[hash(s.id) % TINTS.length] }
 
 /* ---------- dates & seasons ---------- */
 function epOf(s, n){ n = +n || 0; const o = +s.watch_offset || 0; return o && n > o ? +(n - o).toFixed(1) : n }
+// "ep 9" in season numbering, with the release's own number beside it when they differ (release 57 = ep 9)
+function epLabel(s, n){ const k = s ? epOf(s, n) : +n;
+  return k !== +n ? `ep ${k}<small class="rel" title="Numbered episode ${esc(n)} in release names">#${esc(n)}</small>` : `ep ${esc(n)}` }
 function airedTs(s){ return s.last_aired_at || (s.status==="Finished Airing" ? s.aired_to : null) || null }
 function fmtDate(ts){ const d=new Date(ts*1000), n=new Date();
   const days=Math.round((new Date(n.toDateString()) - new Date(d.toDateString()))/86400000);
@@ -1243,7 +1247,7 @@ function previewHtml(r, show){
     : sent.has(x.title) ? `<span class="tst added">Added</span>`
     : `<button type="button" class="mini" data-pvadd="${esc(x.key)}" aria-label="Send episode ${esc(x.ep)} to your torrent app">+&nbsp;Add</button>`;
   const page = x => !canView(x.site, x.page) ? "" : `<button type="button" class="mini" data-pvpage="${esc(x.key)}" title="Open this release's page on ${esc(x.site || "the torrent site")}">${esc(x.site || "Site")}${EXT13}</button>`;
-  return r.releases.slice().reverse().map(x => `<div class="pvrow"><b>ep ${x.ep}</b><span class="tt">${esc(x.title)}</span>${page(x)}${act(x)}</div>`).join("");
+  return r.releases.slice().reverse().map(x => `<div class="pvrow"><b>${epLabel(show, x.ep)}</b><span class="tt">${esc(x.title)}</span>${page(x)}${act(x)}</div>`).join("");
 }
 // ctx: {titleEl, groupEl, titles (other names for the show), showId}
 async function runPreview(btn, box, ctx){
