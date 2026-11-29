@@ -3401,12 +3401,12 @@ def main() -> int:
 
     start_hidden = "--minimized" in sys.argv or STORE.settings.get("start_minimized")
     window = webview.create_window(APP_TITLE, url, width=1440, height=900, min_size=(820, 560),
-                                   background_color="#f4ede3", hidden=bool(start_hidden))
+                                   background_color="#f4ede3", hidden=bool(start_hidden), maximized=True)
     quitting = {"v": False}
 
     def show_window():
         window.show()
-        window.restore()
+        window.maximize()  # opens filling the screen (restore() would bring back the 1440x900 size, which overhangs smaller screens)
 
     def pick_file():
         r = window.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False,
