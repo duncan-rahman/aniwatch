@@ -1636,14 +1636,53 @@ def show_seasons(show: dict, force: bool = False) -> list:
     return lst
 
 
+def later_season_in_list(show: dict) -> bool:
+    """True when a later season / sequel of this show is also in the list, so releases numbered past this
+    season's episodes belong to that show, not this one."""
+    al = int(show.get("anilist_id") or 0)
+    if not al:
+        return False
+    try:
+        lst = show_seasons(show)
+    except Exception as e:
+        log.debug("Seasons lookup for %s: %s", show.get("title"), e)
+        return False
+    ids = [int(n["id"]) for n in lst if n.get("format") in ("TV", "TV_SHORT", "ONA")]
+    later = set(ids[ids.index(al) + 1:]) if al in ids else set()
+    return any(int(s.get("anilist_id") or 0) in later for s in STORE.shows() if s is not show)
+
+
+def keeps_its_season(show: dict) -> bool:
+    """Shows that stay on their own season instead of following release numbering into the sequel: list-only
+    shows (you added that season on purpose) and shows whose sequel is in the list too."""
+    return show.get("download", True) is False or later_season_in_list(show)
+
+
+def past_season(show: dict, ep) -> bool:
+    """A release number past the end of this finished season (e.g. SubsPlease's MASHLE 13 = season 2 ep 1)."""
+    total = int(show.get("total_episodes") or 0)
+    return bool(total) and show.get("status") == "Finished Airing" and \
+        float(ep) - float(show.get("watch_offset") or 0) > total
+
+
 def follow_sequel(show: dict) -> bool:
     """The other direction: the show is linked to a part that has finished, but releases
     kept counting into the next part (Ace of Diamond act II S2: 13 eps, release ep 20 =
-    Part 2 ep 7). Move the link forward along AniList SEQUEL entries and raise the offset."""
+    Part 2 ep 7). Move the link forward along AniList SEQUEL entries and raise the offset.
+    Not for shows that keep their own season (list-only, or the sequel is in the list too):
+    those are put back to their last episode instead."""
     total = int(show.get("total_episodes") or 0)
     off = float(show.get("watch_offset") or 0)
     last = float(show.get("last_episode") or 0)
     if not show.get("anilist_id") or not total or last - off <= total:
+        return False
+    if show.get("status") == "Finished Airing" and keeps_its_season(show):
+        with STORE.lock:
+            show["last_episode"] = fmt_ep(off + total)
+            if float(show.get("last_aired_ep") or 0) > off + total:
+                show["last_aired_ep"] = fmt_ep(off + total)
+            STORE.save()
+        log.info("%s: kept on its own season (episodes past %s are the sequel's)", show.get("title"), total)
         return False
     if time.time() - (show.get("sequel_checked_at") or 0) < 6 * 3600:
         return False
@@ -1887,7 +1926,7 @@ class Watcher(threading.Thread):
         newest: dict = {}
         found, errors = find_releases(show, latest=newest)
         show["last_checked_at"] = time.time()
-        if newest:
+        if newest and not (past_season(show, newest["ep"]) and keeps_its_season(show)):
             show["last_aired_at"], show["last_aired_ep"] = newest["published"], fmt_ep(newest["ep"])
         if errors and not found:
             show["last_error"] = "; ".join(errors)
@@ -1900,6 +1939,8 @@ class Watcher(threading.Thread):
                 activity(f"{name}: no new episodes after ep {fmt_ep(show.get('last_episode') or 0)}", show_id=show["id"])
             STORE.save()
             return 0
+        if any(past_season(show, ep) for ep, _ in found) and keeps_its_season(show):
+            found = [(ep, item) for ep, item in found if not past_season(show, ep)]  # the sequel's episodes
         added = 0
         for ep, item in found:
             try:
@@ -3258,6 +3299,7 @@ class WatchSession:
 
     def reset(self):
         self.blocked = {"requests": 0, "popups": 0, "redirects": 0}
+        self.foreign = None  # name of an anime not in the list that the site's own links moved to
 
     def show(self) -> dict:
         return (STORE.get_show(self.show_id) if self.show_id else None) or {}
@@ -3277,30 +3319,60 @@ class WatchSession:
     def title(self) -> str:
         if self.direct and not self.show_id:
             return f"{self.service} — sign in"
+        if self.foreign is not None:
+            return f"{self.foreign} (not in your list)"
         name = self.show().get("title_english") or self.show().get("title") or "Anime"
         if self.service:
             name = f"{name} on {self.service}"
         return f"{name} — Episode {watch_episode_number(self.show(), self.ep)}" if self.ep is not None else name
 
     def episode_from_url(self, u: str):
-        """The player's own next/prev buttons change the URL; read the episode back out of it."""
+        """The site's own links change the URL; read the show and episode back out of it.
+
+        Returns None for pages that aren't an episode page, else (show_id, ep) for a show in the list (ep in
+        release numbering), or ("", name) for an anime that isn't in the list. The show is matched on the
+        template's {anilist_id} / {mal_id}, or its {slug} when it has neither, so moving to another season or
+        another anime on the site doesn't get counted as an episode of the show the window was opened for."""
         tpl = (STORE.settings.get("watch_episode_template") or "").strip()
         if self.direct or "{episode}" not in tpl:
             return None
         strip = lambda x: re.sub(r"^https?://(www\.)?", "", x, flags=re.I)
         tpl, u = strip(tpl), strip(u or "")
-        pat = ""
+        pat, named = "", set()
         for part in re.split(r"(\{\w+\})", tpl):
-            if part == "{episode}":
-                pat += r"(?P<ep>\d+(?:\.\d+)?)"
-            elif re.fullmatch(r"\{\w+\}", part):
-                pat += r"[^?#]*?"
-            else:
+            key = part[1:-1] if re.fullmatch(r"\{\w+\}", part) else None
+            if key is None:
                 pat += re.escape(part)
+            elif key in named:  # same placeholder twice: only the first one is captured
+                pat += r"[^?#]*?"
+            elif key == "episode":
+                pat += r"(?P<episode>\d+(?:\.\d+)?)"
+            elif key in ("anilist_id", "mal_id"):
+                pat += rf"(?P<{key}>\d+)"
+            elif key == "slug":
+                pat += r"(?P<slug>[^?#/]*?)"
+            else:
+                pat += r"[^?#]*?"
+            if key:
+                named.add(key)
         m = re.match(pat + r"(?:[/?#].*)?$", u, re.I)
         if not m:
             return None
-        return fmt_ep(float(m.group("ep")) + float(self.show().get("watch_offset") or 0))
+        got = m.groupdict()
+        cur = self.show()
+
+        def same(sh: dict) -> bool:
+            for key in ("anilist_id", "mal_id"):
+                if got.get(key):
+                    return str(sh.get(key) or "") == got[key]
+            if got.get("slug"):
+                return slugify(sh.get("title_english") or sh.get("title")) == got["slug"].lower()
+            return sh is cur  # nothing in the link names the show: assume it's the same one
+        owner = cur if cur and same(cur) else next((sh for sh in STORE.shows() if same(sh)), None)
+        if owner is None:
+            name = (got.get("slug") or "").replace("-", " ").strip().title() or "Another anime"
+            return "", name
+        return owner["id"], fmt_ep(float(got["episode"]) + float(owner.get("watch_offset") or 0))
 
     def latest(self) -> float:
         s = self.show()
@@ -3353,7 +3425,8 @@ class WatchApi:
             log.info("Watch window toolbar connected")
         nxt = sh.get("next_airing_at")
         return {
-            "title": sh.get("title_english") or sh.get("title") or "",
+            "title": (f"{s.foreign} · not in your list" if s.foreign is not None
+                      else sh.get("title_english") or sh.get("title") or ""),
             # shown as this season's number (release ep 57 with offset 48 -> 9)
             "ep": watch_episode_number(sh, s.ep) if s.ep is not None else None,
             "latest": s.latest(), "blocked": s.blocked,
@@ -3367,6 +3440,8 @@ class WatchApi:
         s = self._s
         if s.direct:
             return {"ok": False, "msg": f"Use {s.service}'s own next / previous buttons"}
+        if s.foreign is not None:
+            return {"ok": False, "msg": "This anime isn't in your list — use the site's own episode buttons"}
         if s.ep is None:
             return {"ok": False, "msg": "Pick an episode first"}
         new = float(s.ep) + int(delta)
@@ -3580,13 +3655,25 @@ def install_watch_hooks() -> None:
         if not sess:
             return
         try:
-            ep = sess.episode_from_url(str(sender.Source))
+            found = sess.episode_from_url(str(sender.Source))
         except Exception as e:
             log.debug(f"watch url parse: {e}")
             return
-        if ep is not None and str(ep) != str(sess.ep):
-            sess.ep = ep  # the toolbar picks this up on its next poll
-            threading.Thread(target=lambda: sess.window.set_title(sess.title()), daemon=True).start()
+        if found is None:
+            return
+        show_id, ep = found
+        if not show_id:  # an anime that isn't in the list: no numbers rather than the wrong show's
+            if sess.foreign == ep:
+                return
+            sess.foreign, sess.ep = ep, None
+        elif show_id == sess.show_id and sess.foreign is None and str(ep) == str(sess.ep):
+            return
+        else:
+            if show_id != sess.show_id:
+                log.info("Watch window moved to another show in the list")
+            sess.show_id, sess.ep, sess.foreign = show_id, ep, None
+        # the toolbar picks this up on its next poll
+        threading.Thread(target=lambda: sess.window.set_title(sess.title()), daemon=True).start()
 
     ec.EdgeChrome.on_source_changed = on_src
 
